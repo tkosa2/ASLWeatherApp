@@ -3,7 +3,7 @@
 Type a city and **Bruno the bear** signs today's weather in American Sign Language.
 
 - Weather comes from [Open-Meteo](https://open-meteo.com/) (free, no key needed).
-- The ASL signing video comes from the [Sign-Speak](https://sign-speak.com/) ASL Production API (`/produce-sign`).
+- The ASL signing video comes from the [Sign-Speak](https://sign-speak.com/) v1 avatar API (`POST /v1/sign/generations`).
 - **Bruno signs it himself.** The app tracks the Sign-Speak signer's body, both hands (21 points each)
   and face with [MediaPipe Holistic](https://ai.google.dev/edge/mediapipe), then replays that motion on a
   3D cartoon bear built with [three.js](https://threejs.org/), with five-finger paws, eyebrows and mouth.
@@ -26,8 +26,9 @@ Open `http://localhost:3000/?city=Denver` to jump straight to a city.
 1. The browser calls `GET /api/weather?city=...&units=F|C`.
 2. The server finds the city, gets the forecast, and writes a short, plain English script
    (one idea per sentence, which gives the clearest signing). See `lib/weather-text.js`.
-3. The browser sends that script to `POST /api/sign`. The server calls Sign-Speak with the key from `.env`,
-   polls while the video renders, caches it, and streams the MP4 back.
+3. The browser sends that script to `POST /api/sign`. The server starts a Sign-Speak generation job
+   (`Authorization: Bearer` key from `.env`), polls `GET /v1/sign/generations/{id}` until it completes,
+   downloads the MP4 from `output.url`, caches it, and streams it back.
 4. In the browser, `public/js/tracker.js` steps through the video at 24 frames a second with MediaPipe Holistic,
    matches each hand to the right wrist, fills short tracking gaps and smooths the motion.
 5. `public/js/bear3d.js` places every arm and finger joint of the bear at the tracked points each frame.
@@ -40,8 +41,9 @@ The Sign-Speak key only lives on the server. Never put it in `public/` or commit
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SIGN_SPEAK_API_KEY` | (required) | Your private Sign-Speak key from https://client.sign-speak.com/portal/keys |
-| `SIGN_SPEAK_MODEL` | `FEMALE` | Signer model: `FEMALE` or `MALE` |
+| `SIGN_SPEAK_API_KEY` | (required) | Your Sign-Speak secret key (the account needs credits) |
+| `SIGN_SPEAK_AVATAR` | `default-female` | Signer avatar, e.g. `default-female`, `default-male`, `v2-subject-1` |
+| `SIGN_SPEAK_MODEL` | `slg.3.md` | Sign generation model |
 | `PORT` | `3000` | Port for the web server |
 
 ### About the avatar
