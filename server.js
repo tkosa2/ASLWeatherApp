@@ -6,6 +6,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { describeWeather, buildScript } = require("./lib/weather-text");
 
 const envOverrides = [];
@@ -13,8 +14,11 @@ loadEnv(path.join(__dirname, ".env"));
 
 const PORT = Number(process.env.PORT) || 3000;
 const SIGN_SPEAK_KEY = (process.env.SIGN_SPEAK_API_KEY || "").trim();
-const SIGN_SPEAK_BASE = process.env.SIGN_SPEAK_API_BASE || "https://api.sign-speak.com";
-const SIGN_MODEL = process.env.SIGN_SPEAK_MODEL || "FEMALE";
+const SIGN_SPEAK_BASE = (process.env.SIGN_SPEAK_API_BASE || "https://api.sign-speak.com/v1").replace(/\/+$/, "");
+// Older .env files used SIGN_SPEAK_MODEL=FEMALE|MALE for the signer; map that to the v1 avatar names.
+const LEGACY_SIGNER = /^(FE)?MALE$/i.test(process.env.SIGN_SPEAK_MODEL || "") ? process.env.SIGN_SPEAK_MODEL.toLowerCase() : null;
+const SIGN_MODEL = LEGACY_SIGNER || !process.env.SIGN_SPEAK_MODEL ? "slg.3.md" : process.env.SIGN_SPEAK_MODEL;
+const SIGN_AVATAR = process.env.SIGN_SPEAK_AVATAR || `default-${LEGACY_SIGNER || "female"}`;
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Browser libraries served straight from node_modules
 const VENDOR = {
@@ -99,48 +103,56 @@ async function getReport(city, units) {
   return report;
 }
 
-// Calls Sign-Speak /produce-sign. A 202 means it is still rendering: poll /produce-sign/{batch_id}.
+// Sign-Speak v1: POST /sign/generations starts a background job (202), then we poll
+// GET /sign/generations/{id} until it completes and download the MP4 from output.url.
 async function produceSign(english) {
   if (!SIGN_SPEAK_KEY) throw httpError(500, "SIGN_SPEAK_API_KEY is not set on the server. Add it to .env.");
   if (videoCache.has(english)) return videoCache.get(english);
 
-  const headers = { "Content-Type": "application/json", "X-api-key": SIGN_SPEAK_KEY };
-  const res = await fetch(`${SIGN_SPEAK_BASE}/produce-sign`, {
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${SIGN_SPEAK_KEY}` };
+  const res = await fetch(`${SIGN_SPEAK_BASE}/sign/generations`, {
     method: "POST",
-    headers,
-    body: JSON.stringify({ english, request_class: "BLOCKING", resolution: 512, model: SIGN_MODEL }),
+    headers: { ...headers, "Idempotency-Key": crypto.createHash("sha256").update(`${SIGN_MODEL}|${SIGN_AVATAR}|${english}`).digest("hex").slice(0, 40) },
+    body: JSON.stringify({ model: SIGN_MODEL, avatar: SIGN_AVATAR, input: { text: english } }),
   });
+  if (!res.ok) throw await signSpeakError(res);
+  let job = await res.json();
 
-  let video;
-  if (res.status === 202) {
-    const { batch_id } = await res.json();
-    video = await pollBatch(batch_id, headers);
-  } else if (res.ok) {
-    video = Buffer.from(await res.arrayBuffer());
-  } else {
-    const detail = await res.text().catch(() => "");
-    if (res.status === 401 || res.status === 403) {
-      console.error(`Sign-Speak rejected the key ${maskKey(SIGN_SPEAK_KEY)}: ${detail.slice(0, 200)}`);
-      throw httpError(502, "Sign-Speak says the API key is not valid. Check SIGN_SPEAK_API_KEY in .env (see the server window for details).");
-    }
-    throw httpError(502, `Sign-Speak request failed (${res.status}) ${detail.slice(0, 200)}`.trim());
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (!["completed", "failed", "canceled"].includes(job.status)) {
+    if (Date.now() > deadline) throw httpError(504, "Sign-Speak took too long to make the video. Try again.");
+    await new Promise((r) => setTimeout(r, 2000));
+    const poll = await fetch(`${SIGN_SPEAK_BASE}/sign/generations/${encodeURIComponent(job.id)}`, { headers });
+    if (!poll.ok) throw await signSpeakError(poll);
+    job = await poll.json();
   }
+  if (job.status !== "completed" || !job.output || !job.output.url) {
+    const why = job.error ? `${job.error.code}: ${job.error.message}` : job.status;
+    throw httpError(502, `Sign-Speak could not make the video (${why}).`);
+  }
+
+  const file = await fetch(job.output.url); // short-lived presigned URL, no auth header
+  if (!file.ok) throw httpError(502, `Could not download the signing video (${file.status}).`);
+  const video = Buffer.from(await file.arrayBuffer());
 
   if (videoCache.size >= VIDEO_CACHE_MAX) videoCache.delete(videoCache.keys().next().value);
   videoCache.set(english, video);
   return video;
 }
 
-async function pollBatch(batchId, headers, { interval = 1500, maxPolls = 80 } = {}) {
-  for (let i = 0; i < maxPolls; i++) {
-    await new Promise((r) => setTimeout(r, interval));
-    const res = await fetch(`${SIGN_SPEAK_BASE}/produce-sign/${batchId}`, { headers });
-    if (res.status === 202) continue;
-    if (!res.ok) throw httpError(502, `Sign-Speak polling failed (${res.status})`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > 0) return buf;
+async function signSpeakError(res) {
+  let body = {};
+  try { body = await res.json(); } catch {}
+  const e = body.error || {};
+  const detail = [e.code, e.message].filter(Boolean).join(": ") || res.statusText;
+  if (res.status === 401 || res.status === 403) {
+    console.error(`Sign-Speak rejected the key ${maskKey(SIGN_SPEAK_KEY)}: ${detail}`);
+    return httpError(502, "Sign-Speak says the API key is not valid. Check SIGN_SPEAK_API_KEY in .env (see the server window for details).");
   }
-  throw httpError(504, "Sign-Speak took too long to make the video. Try again.");
+  if (res.status === 402) return httpError(502, "Your Sign-Speak account is out of credits. Add credits in the Sign-Speak portal, then try again.");
+  if (res.status === 429) return httpError(503, "Sign-Speak is busy or your rate limit was reached. Wait a moment and try again.");
+  console.error(`Sign-Speak error ${res.status}: ${detail}`);
+  return httpError(502, `Sign-Speak request failed (${res.status}) ${detail}`.trim());
 }
 
 function httpError(status, message) {
@@ -232,7 +244,7 @@ if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`ASL Weather running at http://localhost:${PORT}`);
     if (!SIGN_SPEAK_KEY) console.warn("Warning: SIGN_SPEAK_API_KEY is not set. Copy .env.example to .env and add your key.");
-    else console.log(`Sign-Speak key: ${maskKey(SIGN_SPEAK_KEY)}`);
+    else console.log(`Sign-Speak key: ${maskKey(SIGN_SPEAK_KEY)} | model ${SIGN_MODEL} | avatar ${SIGN_AVATAR}`);
     for (const name of envOverrides) console.log(`Note: ${name} from .env replaced a different value set in your system environment.`);
   });
 }
