@@ -8,10 +8,11 @@ const fs = require("fs");
 const path = require("path");
 const { describeWeather, buildScript } = require("./lib/weather-text");
 
+const envOverrides = [];
 loadEnv(path.join(__dirname, ".env"));
 
 const PORT = Number(process.env.PORT) || 3000;
-const SIGN_SPEAK_KEY = process.env.SIGN_SPEAK_API_KEY || "";
+const SIGN_SPEAK_KEY = (process.env.SIGN_SPEAK_API_KEY || "").trim();
 const SIGN_SPEAK_BASE = process.env.SIGN_SPEAK_API_BASE || "https://api.sign-speak.com";
 const SIGN_MODEL = process.env.SIGN_SPEAK_MODEL || "FEMALE";
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -25,14 +26,25 @@ const VENDOR = {
 const videoCache = new Map(); // script -> Buffer
 const VIDEO_CACHE_MAX = 30;
 
+// Reads KEY=value lines from .env. Values in .env win over variables already set in the shell,
+// so an old key left in the system environment can't silently override the file.
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
-    if (!m || line.trim().startsWith("#")) continue;
-    const value = m[2].replace(/^['"]|['"]$/g, "");
-    if (process.env[m[1]] === undefined) process.env[m[1]] = value;
+  const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""); // Windows editors may add a BOM
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim().startsWith("#")) continue;
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/i);
+    if (!m) continue;
+    let value = m[2].trim();
+    if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1).trim();
+    else value = value.replace(/\s+#.*$/, "").trim(); // allow "KEY=value # comment"
+    if (process.env[m[1]] !== undefined && process.env[m[1]] !== value) envOverrides.push(m[1]);
+    process.env[m[1]] = value;
   }
+}
+
+function maskKey(key) {
+  return key.length > 14 ? `${key.slice(0, 10)}…${key.slice(-4)} (${key.length} characters)` : `(${key.length} characters)`;
 }
 
 async function geocode(city) {
@@ -107,6 +119,10 @@ async function produceSign(english) {
     video = Buffer.from(await res.arrayBuffer());
   } else {
     const detail = await res.text().catch(() => "");
+    if (res.status === 401 || res.status === 403) {
+      console.error(`Sign-Speak rejected the key ${maskKey(SIGN_SPEAK_KEY)}: ${detail.slice(0, 200)}`);
+      throw httpError(502, "Sign-Speak says the API key is not valid. Check SIGN_SPEAK_API_KEY in .env (see the server window for details).");
+    }
     throw httpError(502, `Sign-Speak request failed (${res.status}) ${detail.slice(0, 200)}`.trim());
   }
 
@@ -216,6 +232,8 @@ if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`ASL Weather running at http://localhost:${PORT}`);
     if (!SIGN_SPEAK_KEY) console.warn("Warning: SIGN_SPEAK_API_KEY is not set. Copy .env.example to .env and add your key.");
+    else console.log(`Sign-Speak key: ${maskKey(SIGN_SPEAK_KEY)}`);
+    for (const name of envOverrides) console.log(`Note: ${name} from .env replaced a different value set in your system environment.`);
   });
 }
 
