@@ -28,6 +28,7 @@
       <div class="bear-stage" id="stage">
         <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
         <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
+        <div class="caption" id="caption" hidden aria-live="polite"></div>
         <div class="screen-msg" id="screenMsg">Hi! Pick a city and I will sign the weather.</div>
         <div class="spinner" id="spinner" hidden>
           <div class="dots"><i></i><i></i><i></i></div>
@@ -65,6 +66,7 @@
   <p class="error" id="error" role="alert" hidden></p>
 
   <footer>
+    <a href="/learn.html">Teach Bruno common signs</a> ·
     Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
     ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto Bruno with <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
   </footer>

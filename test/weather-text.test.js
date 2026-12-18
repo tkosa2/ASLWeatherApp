@@ -29,3 +29,12 @@ test("uses Celsius wording", () => {
   const s = buildScript({ ...base, units: "C", temperature: 9, feelsLike: 7, condition: describeWeather(3) });
   assert.match(s, /9 degrees Celsius/);
 });
+
+test("splits a report into reusable pieces", () => {
+  const { buildPieces, commonPieces } = require("../lib/weather-text");
+  const pieces = buildPieces({ ...base, low: -3, condition: describeWeather(3) });
+  assert.deepEqual(pieces.slice(0, 6), ["Hello!", "Weather for Seattle.", "Now it is cloudy.", "Temperature is", "48", "degrees."]);
+  assert.ok(pieces.includes("minus"));
+  const common = new Set(commonPieces());
+  for (const p of pieces) if (p !== "Weather for Seattle.") assert.ok(common.has(p), `"${p}" should be pre-learnable`);
+});
