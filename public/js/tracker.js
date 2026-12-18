@@ -1,0 +1,182 @@
+// Reads a Sign-Speak signing video frame by frame with MediaPipe Holistic and turns it into
+// a motion track the bear can replay: body, both hands (21 points each) and face expression.
+
+import { FilesetResolver, HolisticLandmarker } from "@mediapipe/tasks-vision";
+import * as THREE from "three";
+import { P } from "./bear3d.js";
+
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task";
+const WASM_URL = "/vendor/mediapipe/wasm";
+const FPS = 24;
+
+let landmarkerPromise = null;
+
+async function createLandmarker(delegate) {
+  const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+  return HolisticLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    runningMode: "VIDEO",
+    outputFaceBlendshapes: true,
+    minHandLandmarksConfidence: 0.4,
+  });
+}
+
+export function loadTracker() {
+  if (!landmarkerPromise) {
+    landmarkerPromise = createLandmarker("GPU").catch((err) => {
+      console.warn("GPU tracking unavailable, using CPU", err);
+      return createLandmarker("CPU");
+    });
+  }
+  return landmarkerPromise;
+}
+
+let lastTimestamp = 0;
+
+// Track a whole video. onProgress(0..1) is called as frames are processed.
+export async function trackVideo(videoUrl, onProgress = () => {}) {
+  const landmarker = await loadTracker();
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = videoUrl;
+  await once(video, "loadeddata");
+  const W = video.videoWidth || 512;
+  const H = video.videoHeight || 512;
+  const duration = video.duration;
+  const count = Math.max(1, Math.floor(duration * FPS));
+  const frames = [];
+
+  for (let i = 0; i < count; i++) {
+    const t = Math.min(i / FPS, duration - 0.001);
+    video.currentTime = t;
+    await once(video, "seeked");
+    lastTimestamp = Math.max(lastTimestamp + 1, Math.round(performance.now()));
+    const res = landmarker.detectForVideo(video, lastTimestamp);
+    frames.push(toFrame(res, W, H));
+    if (i % 4 === 0) onProgress(i / count);
+    if (i % 8 === 0) await new Promise((r) => setTimeout(r)); // keep the page responsive
+  }
+  onProgress(1);
+  return finishTrack({ fps: FPS, duration, frames, aspect: W / H });
+}
+
+function once(el, ev) {
+  return new Promise((resolve, reject) => {
+    const ok = () => { cleanup(); resolve(); };
+    const bad = () => { cleanup(); reject(new Error("Could not read the signing video.")); };
+    const cleanup = () => { el.removeEventListener(ev, ok); el.removeEventListener("error", bad); };
+    el.addEventListener(ev, ok);
+    el.addEventListener("error", bad);
+  });
+}
+
+// MediaPipe uses x right, y down, z away from camera. three.js: y up, z toward camera.
+const world = (l) => [l.x, -l.y, -l.z];
+
+export function toFrame(res, W, H) {
+  const poseW = res.poseWorldLandmarks && res.poseWorldLandmarks[0];
+  const poseImg = res.poseLandmarks && res.poseLandmarks[0];
+  if (!poseW || !poseImg) return null;
+  const frame = { pose: poseW.map(world), left: null, right: null, headQuat: null, face: null };
+
+  // Match each detected hand to the nearest pose wrist so left/right never swap.
+  const hands = [];
+  for (const [img, wl] of [[res.leftHandLandmarks, res.leftHandWorldLandmarks], [res.rightHandLandmarks, res.rightHandWorldLandmarks]]) {
+    if (img && img[0] && img[0].length === 21 && wl && wl[0] && wl[0].length === 21) hands.push({ img: img[0], world: wl[0] });
+  }
+  for (const h of hands) {
+    const d = (i) => Math.hypot(h.img[0].x - poseImg[i].x, h.img[0].y - poseImg[i].y);
+    const side = d(P.L_WR) < d(P.R_WR) ? "left" : "right";
+    if (!frame[side]) frame[side] = h.world.map(world);
+  }
+
+  const face = res.faceLandmarks && res.faceLandmarks[0];
+  if (face && face.length >= 468) {
+    const v = (i) => new THREE.Vector3(face[i].x * W, -face[i].y * H, -face[i].z * W);
+    const x = v(263).sub(v(33)).normalize(); // signer's right eye corner to left eye corner
+    const upHint = v(10).sub(v(152));
+    const z = new THREE.Vector3().crossVectors(x, upHint).normalize();
+    const y = new THREE.Vector3().crossVectors(z, x).normalize();
+    frame.headQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).toArray();
+  }
+
+  const shapes = res.faceBlendshapes && res.faceBlendshapes[0] && res.faceBlendshapes[0].categories;
+  if (shapes && shapes.length) {
+    const s = Object.fromEntries(shapes.map((c) => [c.categoryName, c.score]));
+    frame.face = {
+      jaw: (s.jawOpen || 0) * 1.4,
+      smile: ((s.mouthSmileLeft || 0) + (s.mouthSmileRight || 0)) / 2,
+      browUp: Math.max(s.browInnerUp || 0, ((s.browOuterUpLeft || 0) + (s.browOuterUpRight || 0)) / 2) * 1.3,
+      browDown: ((s.browDownLeft || 0) + (s.browDownRight || 0)) / 2 * 1.5,
+      blinkL: s.eyeBlinkLeft || 0,
+      blinkR: s.eyeBlinkRight || 0,
+      puff: s.cheekPuff || 0,
+    };
+  } else if (face && face.length >= 468) {
+    const d = (a, b) => Math.hypot((face[a].x - face[b].x) * W, (face[a].y - face[b].y) * H);
+    const faceH = d(10, 152) || 1;
+    frame.face = { jaw: Math.max(0, d(13, 14) / faceH - 0.01) * 9 };
+  }
+  return frame;
+}
+
+// Fill short gaps, then smooth with a small centered filter so the bear moves cleanly.
+function finishTrack(track) {
+  const f = track.frames;
+  const firstPose = f.findIndex(Boolean);
+  if (firstPose < 0) throw new Error("Could not see the signer in the video.");
+  for (let i = 0; i < f.length; i++) if (!f[i]) f[i] = cloneFrame(f[i - 1] || f[firstPose]);
+
+  for (const key of ["left", "right", "headQuat", "face"]) {
+    let last = -1;
+    for (let i = 0; i < f.length; i++) {
+      if (f[i][key]) { last = i; continue; }
+      if (last >= 0 && i - last <= 6) f[i][key] = f[last][key];
+    }
+  }
+
+  const smoothed = f.map((fr, i) => {
+    const a = f[Math.max(0, i - 1)], b = f[Math.min(f.length - 1, i + 1)];
+    return {
+      pose: blendPts([a.pose, fr.pose, b.pose]),
+      left: fr.left && a.left && b.left ? blendPts([a.left, fr.left, b.left]) : fr.left,
+      right: fr.right && a.right && b.right ? blendPts([a.right, fr.right, b.right]) : fr.right,
+      headQuat: fr.headQuat,
+      face: fr.face,
+    };
+  });
+  track.frames = smoothed;
+  return track;
+}
+
+function blendPts([a, b, c]) {
+  return b.map((p, i) => p.map((v, k) => (a[i][k] + 2 * v + c[i][k]) / 4));
+}
+
+function cloneFrame(fr) {
+  return JSON.parse(JSON.stringify(fr));
+}
+
+// Linear blend between two tracked frames (t in 0..1).
+export function lerpFrame(a, b, t) {
+  const pts = (pa, pb) => (pa && pb ? pa.map((p, i) => p.map((v, k) => v + (pb[i][k] - v) * t)) : pa || pb);
+  let headQuat = a.headQuat || b.headQuat;
+  if (a.headQuat && b.headQuat) {
+    headQuat = new THREE.Quaternion().fromArray(a.headQuat).slerp(new THREE.Quaternion().fromArray(b.headQuat), t).toArray();
+  }
+  const face = {};
+  for (const k of new Set([...Object.keys(a.face || {}), ...Object.keys(b.face || {})])) {
+    const va = (a.face || {})[k] || 0, vb = (b.face || {})[k] || 0;
+    face[k] = va + (vb - va) * t;
+  }
+  return { pose: pts(a.pose, b.pose), left: pts(a.left, b.left), right: pts(a.right, b.right), headQuat, face };
+}
+
+export function frameAt(track, seconds) {
+  const x = Math.max(0, seconds * track.fps);
+  const i = Math.min(Math.floor(x), track.frames.length - 1);
+  const j = Math.min(i + 1, track.frames.length - 1);
+  return lerpFrame(track.frames[i], track.frames[j], x - i);
+}

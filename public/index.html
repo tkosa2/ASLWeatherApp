@@ -24,40 +24,22 @@
   </form>
 
   <main class="stage">
-    <section class="bear-wrap" aria-label="Bear Bruno, the ASL weather presenter">
-      <div class="bear" id="bear" data-mood="idle">
-        <div class="ear ear-left"><span></span></div>
-        <div class="ear ear-right"><span></span></div>
-        <div class="head">
-          <div class="eye eye-left"></div>
-          <div class="eye eye-right"></div>
-          <div class="cheek cheek-left"></div>
-          <div class="cheek cheek-right"></div>
-          <div class="muzzle"><div class="nose"></div><div class="mouth"></div></div>
-          <div class="hat" id="hat" aria-hidden="true"></div>
-        </div>
-        <div class="body">
-          <div class="arm arm-left"></div>
-          <div class="arm arm-right"></div>
-          <div class="screen" id="screen">
-            <video id="signVideo" playsinline muted aria-label="ASL signing of the weather report"></video>
-            <div class="screen-msg" id="screenMsg">
-              <span class="wave">👋</span>
-              <span>Hi! Pick a city and I will sign the weather.</span>
-            </div>
-            <div class="spinner" id="spinner" hidden>
-              <div class="dots"><i></i><i></i><i></i></div>
-              <span id="spinnerText">Getting ready to sign…</span>
-            </div>
-          </div>
-          <div class="foot foot-left"></div>
-          <div class="foot foot-right"></div>
+    <section class="bear-wrap" aria-label="Bruno the bear, the ASL weather presenter">
+      <div class="bear-stage" id="stage">
+        <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
+        <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
+        <div class="screen-msg" id="screenMsg">Hi! Pick a city and I will sign the weather.</div>
+        <div class="spinner" id="spinner" hidden>
+          <div class="dots"><i></i><i></i><i></i></div>
+          <span id="spinnerText">Getting ready to sign…</span>
+          <div class="bar" id="bar" hidden><span id="barFill"></span></div>
         </div>
       </div>
       <div class="controls" id="controls" hidden>
         <button type="button" id="replay">↻ Sign again</button>
-        <button type="button" id="slower">Slower</button>
+        <button type="button" id="slower" aria-pressed="false">Slower</button>
         <button type="button" id="normal" aria-pressed="true">Normal speed</button>
+        <button type="button" id="showVideo" aria-pressed="false">Show original signer</button>
       </div>
     </section>
 
@@ -84,9 +66,12 @@
 
   <footer>
     Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>.
+    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto Bruno with <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
   </footer>
 
-  <script src="/app.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js", "@mediapipe/tasks-vision": "/vendor/mediapipe/vision_bundle.mjs" } }
+  </script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

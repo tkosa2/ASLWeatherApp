@@ -15,6 +15,11 @@ const SIGN_SPEAK_KEY = process.env.SIGN_SPEAK_API_KEY || "";
 const SIGN_SPEAK_BASE = process.env.SIGN_SPEAK_API_BASE || "https://api.sign-speak.com";
 const SIGN_MODEL = process.env.SIGN_SPEAK_MODEL || "FEMALE";
 const PUBLIC_DIR = path.join(__dirname, "public");
+// Browser libraries served straight from node_modules
+const VENDOR = {
+  "/vendor/three/": path.join(__dirname, "node_modules/three/build"),
+  "/vendor/mediapipe/": path.join(__dirname, "node_modules/@mediapipe/tasks-vision"),
+};
 
 // Small in-memory cache so replaying the same report does not spend API quota.
 const videoCache = new Map(); // script -> Buffer
@@ -149,6 +154,9 @@ const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".map": "application/json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -156,11 +164,17 @@ const MIME = {
 
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  const file = path.normalize(path.join(PUBLIC_DIR, urlPath === "/" ? "index.html" : urlPath));
-  if (!file.startsWith(PUBLIC_DIR)) return sendJson(res, 403, { error: "Forbidden" });
+  let root = PUBLIC_DIR;
+  let rel = urlPath === "/" ? "index.html" : urlPath;
+  for (const [prefix, dir] of Object.entries(VENDOR)) {
+    if (urlPath.startsWith(prefix)) { root = dir; rel = urlPath.slice(prefix.length); }
+  }
+  const file = path.normalize(path.join(root, rel));
+  if (!file.startsWith(root + path.sep)) return sendJson(res, 403, { error: "Forbidden" });
   fs.readFile(file, (err, buf) => {
     if (err) return sendJson(res, 404, { error: "Not found" });
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+    const cache = root === PUBLIC_DIR ? "no-cache" : "public, max-age=86400";
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": cache });
     res.end(buf);
   });
 }
