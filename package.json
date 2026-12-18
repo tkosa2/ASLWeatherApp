@@ -1,0 +1,12 @@
+{
+  "name": "asl-weather",
+  "version": "1.0.0",
+  "description": "A cute bear presenter that signs today's weather for any city in ASL, using the Sign-Speak API.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}

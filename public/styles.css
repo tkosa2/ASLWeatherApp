@@ -1,0 +1,210 @@
+:root {
+  --fur: #b07a4f;
+  --fur-dark: #8a5a35;
+  --fur-light: #e8c9a5;
+  --cheek: #f4a3a3;
+  --ink: #3b2a1e;
+  --sky: #cfe8ff;
+  --sky-2: #fff4dc;
+  --accent: #ff8a3d;
+  --card: #ffffffee;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--sky) 0%, var(--sky-2) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 24px;
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.top { text-align: center; margin-top: 24px; }
+.top h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: .5px; }
+.tagline { margin: 6px 0 0; font-size: 1.1rem; }
+
+.search {
+  margin: 20px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+.search input[type=text] {
+  font: inherit;
+  font-size: 1.1rem;
+  padding: 12px 16px;
+  border-radius: 999px;
+  border: 3px solid var(--fur-light);
+  min-width: 260px;
+  outline: none;
+}
+.search input[type=text]:focus { border-color: var(--accent); }
+.units { display: flex; gap: 8px; background: #fff; padding: 8px 14px; border-radius: 999px; }
+.units label { cursor: pointer; font-weight: 700; }
+button {
+  font: inherit;
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #d86a22;
+}
+button:active { transform: translateY(2px); box-shadow: 0 2px 0 #d86a22; }
+button:disabled { opacity: .6; cursor: wait; }
+button:focus-visible, input:focus-visible { outline: 3px solid #2b6cb0; outline-offset: 2px; }
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 1000px;
+}
+
+/* ---------- Bear ---------- */
+.bear-wrap { display: flex; flex-direction: column; align-items: center; }
+.bear {
+  position: relative;
+  width: 380px;
+  height: 560px;
+  animation: bob 3s ease-in-out infinite;
+}
+@keyframes bob { 50% { transform: translateY(-6px); } }
+
+.ear {
+  position: absolute; top: 8px; width: 78px; height: 78px;
+  background: var(--fur); border-radius: 50%; z-index: 0;
+}
+.ear span { position: absolute; inset: 16px; background: var(--cheek); border-radius: 50%; opacity: .75; }
+.ear-left { left: 62px; }
+.ear-right { right: 62px; }
+.bear[data-mood=signing] .ear-left { animation: wiggle 1.2s ease-in-out infinite; }
+
+.head {
+  position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+  width: 220px; height: 190px; background: var(--fur);
+  border-radius: 50% 50% 46% 46%; z-index: 2;
+}
+.eye {
+  position: absolute; top: 72px; width: 22px; height: 26px; background: var(--ink); border-radius: 50%;
+  animation: blink 5s infinite;
+}
+.eye::after { content: ""; position: absolute; top: 5px; left: 5px; width: 7px; height: 7px; background: #fff; border-radius: 50%; }
+.eye-left { left: 56px; }
+.eye-right { right: 56px; }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+.cheek { position: absolute; top: 108px; width: 30px; height: 18px; background: var(--cheek); border-radius: 50%; opacity: .8; }
+.cheek-left { left: 30px; }
+.cheek-right { right: 30px; }
+.muzzle {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+  width: 92px; height: 68px; background: var(--fur-light); border-radius: 50%;
+}
+.nose { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 32px; height: 22px; background: var(--ink); border-radius: 50% 50% 45% 45%; }
+.mouth {
+  position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
+  width: 30px; height: 14px; border: 3px solid var(--ink); border-top: none; border-radius: 0 0 20px 20px;
+}
+.bear[data-mood=signing] .mouth { height: 18px; background: #c0504d; border-color: var(--ink); }
+
+/* Weather hat on the bear's head */
+.hat { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); font-size: 54px; line-height: 1; }
+
+.body {
+  position: absolute; top: 190px; left: 50%; transform: translateX(-50%);
+  width: 330px; height: 350px; background: var(--fur);
+  border-radius: 46% 46% 40% 40%; z-index: 1;
+}
+.arm {
+  position: absolute; top: 40px; width: 64px; height: 150px; background: var(--fur-dark);
+  border-radius: 40px; transform-origin: 50% 10%;
+}
+.arm-left { left: -22px; transform: rotate(18deg); }
+.arm-right { right: -22px; transform: rotate(-18deg); }
+.bear[data-mood=idle] .arm-right { animation: wave 1.6s ease-in-out infinite; }
+.bear[data-mood=signing] .arm-left { animation: hold-l 2.4s ease-in-out infinite; }
+.bear[data-mood=signing] .arm-right { animation: hold-r 2.4s ease-in-out infinite; }
+@keyframes wave { 0%, 100% { transform: rotate(-150deg); } 50% { transform: rotate(-120deg); } }
+@keyframes hold-l { 50% { transform: rotate(10deg); } }
+@keyframes hold-r { 50% { transform: rotate(-10deg); } }
+@keyframes wiggle { 50% { transform: rotate(-12deg); } }
+
+.foot { position: absolute; bottom: -18px; width: 96px; height: 52px; background: var(--fur-dark); border-radius: 50%; }
+.foot-left { left: 44px; }
+.foot-right { right: 44px; }
+
+/* The tummy screen where the ASL signing plays */
+.screen {
+  position: absolute; top: 34px; left: 50%; transform: translateX(-50%);
+  width: 250px; height: 250px; border-radius: 28px;
+  background: var(--fur-light);
+  border: 8px solid #fff;
+  box-shadow: inset 0 0 0 3px var(--fur-dark), 0 6px 0 var(--fur-dark);
+  overflow: hidden; z-index: 3;
+}
+.screen video { width: 100%; height: 100%; object-fit: contain; display: none; background: #fff; }
+.bear.has-video .screen video { display: block; }
+.bear.has-video .screen-msg { display: none; }
+.screen-msg, .spinner {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px;
+  align-items: center; justify-content: center; text-align: center; padding: 18px;
+  font-weight: 800; font-size: 1.1rem;
+}
+.spinner { background: #fffbf3e6; }
+.wave { font-size: 2.6rem; display: inline-block; animation: wiggle .9s ease-in-out infinite; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); animation: jump 1s infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes jump { 50% { transform: translateY(-10px); } }
+
+.controls { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
+.controls button { font-size: .95rem; padding: 8px 16px; background: var(--fur-dark); box-shadow: 0 3px 0 #5f3c22; }
+.controls button[aria-pressed=true] { background: var(--accent); box-shadow: 0 3px 0 #d86a22; }
+
+/* ---------- Weather card ---------- */
+.card {
+  background: var(--card); border-radius: 28px; padding: 24px 28px; width: 340px;
+  box-shadow: 0 10px 30px #0000001a; text-align: center;
+}
+.card h2 { margin: 6px 0 0; font-size: 1.8rem; }
+.region { margin: 2px 0 0; opacity: .7; }
+.temp { font-size: 4rem; font-weight: 900; margin: 8px 0 0; line-height: 1; }
+.temp small { font-size: 1.5rem; vertical-align: top; }
+.cond { font-size: 1.3rem; font-weight: 700; margin: 6px 0 16px; }
+.weather-icon { font-size: 4rem; line-height: 1; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.facts div { background: var(--sky-2); border-radius: 14px; padding: 8px; }
+.facts dt { font-size: .85rem; opacity: .7; }
+.facts dd { margin: 0; font-weight: 800; font-size: 1.2rem; }
+.script { margin-top: 16px; text-align: left; }
+.script summary { cursor: pointer; font-weight: 700; }
+
+.error { background: #ffe1e1; color: #8a1c1c; padding: 10px 18px; border-radius: 14px; font-weight: 700; max-width: 600px; text-align: center; }
+
+footer { margin-top: auto; padding-top: 24px; font-size: .9rem; opacity: .75; }
+footer a { color: inherit; }
+
+@media (max-width: 420px) {
+  .bear { transform: scale(.82); transform-origin: top center; height: 470px; animation: none; }
+  .search input[type=text] { min-width: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+}

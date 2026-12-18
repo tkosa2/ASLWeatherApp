@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bear ASL Weather</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>" />
+</head>
+<body>
+  <header class="top">
+    <h1>Bear ASL Weather</h1>
+    <p class="tagline">Type a city. Bear Bruno signs today's weather in ASL.</p>
+  </header>
+
+  <form id="search" class="search" autocomplete="off">
+    <label class="sr-only" for="city">City</label>
+    <input id="city" name="city" type="text" placeholder="City, for example Seattle" required maxlength="100" />
+    <div class="units" role="radiogroup" aria-label="Units">
+      <label><input type="radio" name="units" value="F" checked /> °F</label>
+      <label><input type="radio" name="units" value="C" /> °C</label>
+    </div>
+    <button type="submit" id="go">Show me</button>
+  </form>
+
+  <main class="stage">
+    <section class="bear-wrap" aria-label="Bear Bruno, the ASL weather presenter">
+      <div class="bear" id="bear" data-mood="idle">
+        <div class="ear ear-left"><span></span></div>
+        <div class="ear ear-right"><span></span></div>
+        <div class="head">
+          <div class="eye eye-left"></div>
+          <div class="eye eye-right"></div>
+          <div class="cheek cheek-left"></div>
+          <div class="cheek cheek-right"></div>
+          <div class="muzzle"><div class="nose"></div><div class="mouth"></div></div>
+          <div class="hat" id="hat" aria-hidden="true"></div>
+        </div>
+        <div class="body">
+          <div class="arm arm-left"></div>
+          <div class="arm arm-right"></div>
+          <div class="screen" id="screen">
+            <video id="signVideo" playsinline muted aria-label="ASL signing of the weather report"></video>
+            <div class="screen-msg" id="screenMsg">
+              <span class="wave">👋</span>
+              <span>Hi! Pick a city and I will sign the weather.</span>
+            </div>
+            <div class="spinner" id="spinner" hidden>
+              <div class="dots"><i></i><i></i><i></i></div>
+              <span id="spinnerText">Getting ready to sign…</span>
+            </div>
+          </div>
+          <div class="foot foot-left"></div>
+          <div class="foot foot-right"></div>
+        </div>
+      </div>
+      <div class="controls" id="controls" hidden>
+        <button type="button" id="replay">↻ Sign again</button>
+        <button type="button" id="slower">Slower</button>
+        <button type="button" id="normal" aria-pressed="true">Normal speed</button>
+      </div>
+    </section>
+
+    <section class="card" id="card" hidden aria-live="polite">
+      <div class="weather-icon" id="icon" aria-hidden="true"></div>
+      <h2 id="place"></h2>
+      <p class="region" id="region"></p>
+      <p class="temp"><span id="temp"></span><small id="unit"></small></p>
+      <p class="cond" id="cond"></p>
+      <dl class="facts">
+        <div><dt>High</dt><dd id="high"></dd></div>
+        <div><dt>Low</dt><dd id="low"></dd></div>
+        <div><dt>Rain</dt><dd id="rain"></dd></div>
+        <div><dt>Wind</dt><dd id="wind"></dd></div>
+      </dl>
+      <details class="script">
+        <summary>English text Bruno is signing</summary>
+        <p id="script"></p>
+      </details>
+    </section>
+  </main>
+
+  <p class="error" id="error" role="alert" hidden></p>
+
+  <footer>
+    Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>.
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
