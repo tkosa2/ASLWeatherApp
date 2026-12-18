@@ -1,0 +1,382 @@
+// Bruno, a 3D cartoon bear puppet driven by body, hand and face tracking.
+//
+// The rig is "landmark driven": every joint of the arms and every finger joint is placed
+// directly at a tracked 3D point, and limb segments are stretched between them. That keeps
+// handshapes faithful to the signer without any retargeting math.
+//
+// Frame format (all positions in meters, three.js axes: x right, y up, z toward camera):
+//   { pose: Vector3-like[33], left: [21] | null, right: [21] | null,
+//     headQuat: [x,y,z,w] | null, face: { jaw, smile, browUp, browDown, blinkL, blinkR, puff } }
+// "left"/"right" are the signer's own hands.
+
+import * as THREE from "three";
+
+const FUR = 0xb07a4f;
+const FUR_DARK = 0x8a5a35;
+const FUR_LIGHT = 0xe8c9a5;
+const PAD = 0xf2b8a8;
+const INK = 0x2e2018;
+const CHEEK = 0xf4a3a3;
+
+// MediaPipe pose indices we use
+export const P = { NOSE: 0, L_EAR: 7, R_EAR: 8, L_SH: 11, R_SH: 12, L_EL: 13, R_EL: 14, L_WR: 15, R_WR: 16, L_HIP: 23, R_HIP: 24 };
+// Finger chains of the 21-point hand model
+const FINGERS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]];
+const TIPS = [4, 8, 12, 16, 20];
+
+function toonGradient() {
+  const data = new Uint8Array([90, 170, 255]);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export class BearStage {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.autoClear = false;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+    this.camera.position.set(0, 0.42, 2.35);
+    this.camera.lookAt(0, 0.4, 0);
+    this.camera.layers.enableAll();
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x8a6a50, 1.6);
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(1.2, 2, 2.5);
+    for (const l of [hemi, key]) { l.layers.enableAll(); this.scene.add(l); }
+
+    this.grad = toonGradient();
+    this.mats = {};
+    this.unitSphere = new THREE.SphereGeometry(1, 28, 20);
+    this.unitCyl = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true);
+
+    this.weather = new WeatherFx(this.scene);
+    this._buildBear();
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+  }
+
+  mat(color) {
+    if (!this.mats[color]) this.mats[color] = new THREE.MeshToonMaterial({ color, gradientMap: this.grad });
+    return this.mats[color];
+  }
+
+  sphere(color, r, layer = 0, parent = this.bear) {
+    const m = new THREE.Mesh(this.unitSphere, this.mat(color));
+    m.scale.setScalar(r);
+    m.layers.set(layer);
+    parent.add(m);
+    return m;
+  }
+
+  // A tube between two joints. Layer 1 is drawn on top of the body so hands are never hidden.
+  segment(color, r, layer) {
+    const m = new THREE.Mesh(this.unitCyl, this.mat(color));
+    m.userData.r = r;
+    m.layers.set(layer);
+    this.bear.add(m);
+    return m;
+  }
+
+  _buildBear() {
+    this.bear = new THREE.Group();
+    this.scene.add(this.bear);
+
+    // Body (layer 0)
+    this.torso = this.sphere(FUR, 1);
+    this.belly = this.sphere(FUR_LIGHT, 1);
+    this.neck = this.segment(FUR, 0.085, 0);
+
+    // Head group, rotated by head tracking
+    this.head = new THREE.Group();
+    this.bear.add(this.head);
+    const h = this.head;
+    const add = (color, r, x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const m = this.sphere(color, 1, 0, h);
+      m.position.set(x, y, z);
+      m.scale.set(r * sx, r * sy, r * sz);
+      return m;
+    };
+    add(FUR, 0.145, 0, 0, 0, 1.05, 0.95, 0.95);
+    for (const s of [-1, 1]) {
+      add(FUR, 0.05, s * 0.095, 0.1, -0.01, 1, 1, 0.6);
+      add(CHEEK, 0.03, s * 0.095, 0.1, 0.012, 1, 1, 0.4);
+      add(CHEEK, 0.024, s * 0.07, -0.035, 0.1, 1, 0.65, 0.4);
+    }
+    this.muzzle = add(FUR_LIGHT, 0.06, 0, -0.045, 0.095, 1.15, 0.85, 0.8);
+    add(INK, 0.022, 0, -0.018, 0.14, 1.3, 0.9, 0.9); // nose
+    this.mouth = add(0x8c2f2f, 0.022, 0, -0.075, 0.133, 1.2, 0.25, 0.5);
+    this.eyes = [];
+    this.brows = [];
+    for (const s of [-1, 1]) {
+      const eye = add(INK, 0.017, s * 0.048, 0.03, 0.115, 1, 1.2, 0.6);
+      const shine = add(0xffffff, 0.005, s * 0.044, 0.037, 0.126);
+      this.eyes.push({ eye, shine, baseY: 0.03 });
+      const brow = add(FUR_DARK, 0.018, s * 0.05, 0.068, 0.112, 1.6, 0.4, 0.5);
+      brow.userData.side = s;
+      this.brows.push(brow);
+    }
+
+    // Arms and paws (layer 1, drawn over the body)
+    this.arms = {};
+    for (const side of ["left", "right"]) {
+      const a = {
+        upper: this.segment(FUR_DARK, 0.056, 1),
+        fore: this.segment(FUR_DARK, 0.05, 1),
+        shoulder: this.sphere(FUR_DARK, 0.058, 1),
+        elbow: this.sphere(FUR_DARK, 0.052, 1),
+        palm: this.sphere(FUR, 1, 1),
+        joints: [],
+        bones: [],
+        tips: [],
+      };
+      for (let i = 0; i < 21; i++) a.joints.push(this.sphere(FUR, i === 0 ? 0.036 : 0.0145, 1));
+      for (const chain of FINGERS) for (let i = 0; i < chain.length - 1; i++) {
+        const b = this.segment(FUR, chain[0] === 0 && chain[i + 1] !== 1 ? 0.016 : 0.0138, 1);
+        b.userData.ends = [chain[i], chain[i + 1]];
+        a.bones.push(b);
+      }
+      for (const t of TIPS) {
+        const pad = this.sphere(PAD, 0.0125, 1);
+        pad.userData.tip = t;
+        a.tips.push(pad);
+      }
+      this.arms[side] = a;
+    }
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || 400;
+    const h = this.canvas.clientHeight || 500;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setWeather(kind) { this.weather.set(kind); }
+
+  placeSegment(mesh, a, b) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    mesh.position.copy(a).addScaledVector(dir, 0.5);
+    mesh.scale.set(mesh.userData.r, Math.max(len, 1e-4), mesh.userData.r);
+    if (len > 1e-6) mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.divideScalar(len));
+  }
+
+  // Apply one frame of tracking (or idle animation) to the puppet.
+  apply(frame) {
+    const v = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+    const pose = frame.pose.map(v);
+    const lsh = pose[P.L_SH], rsh = pose[P.R_SH];
+    const shMid = lsh.clone().add(rsh).multiplyScalar(0.5);
+    const hipMid = pose[P.L_HIP].clone().add(pose[P.R_HIP]).multiplyScalar(0.5);
+    const shW = lsh.distanceTo(rsh);
+
+    // Chubby torso hanging from the shoulders
+    const torsoC = shMid.clone().lerp(hipMid, 0.55);
+    torsoC.z -= 0.06;
+    const torsoH = Math.max(shMid.distanceTo(hipMid), 0.3);
+    this.torso.position.copy(torsoC);
+    this.torso.scale.set(shW * 0.72, torsoH * 0.62, 0.17);
+    const up = shMid.clone().sub(hipMid).normalize();
+    this.torso.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    this.belly.position.copy(torsoC).add(new THREE.Vector3(0, -0.03, 0.1));
+    this.belly.scale.set(shW * 0.5, torsoH * 0.45, 0.09);
+    this.belly.quaternion.copy(this.torso.quaternion);
+
+    // Head sits above the ears, a little back so the paws can sign in front of the face
+    const earMid = pose[P.L_EAR].clone().add(pose[P.R_EAR]).multiplyScalar(0.5);
+    const headC = earMid.lerp(shMid, 0.22).add(new THREE.Vector3(0, 0.02, -0.05));
+    this.head.position.copy(headC);
+    if (frame.headQuat) this.head.quaternion.fromArray(frame.headQuat);
+    this.placeSegment(this.neck, shMid, headC);
+
+    // Face expression
+    const f = frame.face || {};
+    const jaw = clamp01(f.jaw || 0);
+    this.mouth.scale.set(0.026 + 0.01 * (f.puff || 0), 0.006 + 0.034 * jaw, 0.011);
+    this.mouth.position.y = -0.075 - 0.012 * jaw;
+    this.muzzle.scale.set(0.069 * (1 + 0.15 * (f.puff || 0)), 0.051 + 0.01 * jaw, 0.048);
+    const blink = [f.blinkR || 0, f.blinkL || 0];
+    this.eyes.forEach((e, i) => {
+      const open = 1 - clamp01((blink[i] - 0.35) / 0.4);
+      e.eye.scale.y = 0.0204 * Math.max(open, 0.12);
+      e.shine.visible = open > 0.4;
+    });
+    const browLift = 0.022 * clamp01(f.browUp || 0) - 0.014 * clamp01(f.browDown || 0);
+    for (const b of this.brows) {
+      b.position.y = 0.068 + browLift;
+      b.rotation.z = b.userData.side * (0.35 * clamp01(f.browDown || 0) - 0.25 * clamp01(f.browUp || 0));
+    }
+
+    // Arms and paws
+    this._arm(this.arms.left, pose[P.L_SH], pose[P.L_EL], pose[P.L_WR], frame.left, -1);
+    this._arm(this.arms.right, pose[P.R_SH], pose[P.R_EL], pose[P.R_WR], frame.right, 1);
+  }
+
+  _arm(a, sh, el, wr, hand, side) {
+    // Hands are drawn a little bigger than life: chunky, readable paws.
+    const PAW = 1.22;
+    const pts = [];
+    const hpts = hand || relaxedHand(el, wr, side);
+    const origin = new THREE.Vector3(...hpts[0]);
+    for (let i = 0; i < 21; i++) {
+      const p = new THREE.Vector3(...hpts[i]).sub(origin).multiplyScalar(PAW).add(wr);
+      pts.push(p);
+      a.joints[i].position.copy(p);
+    }
+    a.shoulder.position.copy(sh);
+    a.elbow.position.copy(el);
+    this.placeSegment(a.upper, sh, el);
+    this.placeSegment(a.fore, el, wr);
+    for (const b of a.bones) this.placeSegment(b, pts[b.userData.ends[0]], pts[b.userData.ends[1]]);
+    for (const t of a.tips) {
+      const tip = pts[t.userData.tip];
+      const prev = pts[t.userData.tip - 1];
+      t.position.copy(tip).addScaledVector(tip.clone().sub(prev).normalize(), 0.004);
+    }
+    // Palm: a flattened blob spanning wrist, index and pinky knuckles
+    const w = pts[0], i5 = pts[5], m9 = pts[9], p17 = pts[17];
+    const across = p17.clone().sub(i5);
+    const along = m9.clone().sub(w);
+    const normal = new THREE.Vector3().crossVectors(across, along).normalize();
+    const x = across.clone().normalize();
+    const y = new THREE.Vector3().crossVectors(normal, x).normalize();
+    a.palm.position.copy(w).add(i5).add(p17).add(m9).multiplyScalar(0.25).lerp(w, 0.15);
+    a.palm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, normal));
+    a.palm.scale.set(Math.max(across.length() * 0.62, 0.02), Math.max(along.length() * 0.58, 0.03), 0.017);
+  }
+
+  render(dt) {
+    this.weather.update(dt);
+    const r = this.renderer;
+    r.clear();
+    this.camera.layers.set(0);
+    r.render(this.scene, this.camera);
+    r.clearDepth();
+    this.camera.layers.set(1);
+    r.render(this.scene, this.camera);
+    this.camera.layers.enableAll();
+  }
+}
+
+function clamp01(x) { return Math.min(1, Math.max(0, x)); }
+
+// A relaxed open paw template (signer's left hand, palm toward camera, fingers up), meters.
+const HAND_TEMPLATE = [
+  [0, 0, 0],
+  [-0.028, 0.022, 0.01], [-0.048, 0.042, 0.018], [-0.06, 0.062, 0.022], [-0.068, 0.08, 0.024],
+  [-0.024, 0.086, 0], [-0.026, 0.124, 0.008], [-0.027, 0.148, 0.014], [-0.027, 0.167, 0.018],
+  [0, 0.09, 0], [0, 0.132, 0.01], [0, 0.158, 0.017], [0, 0.18, 0.022],
+  [0.02, 0.085, 0], [0.022, 0.123, 0.01], [0.023, 0.148, 0.017], [0.024, 0.167, 0.021],
+  [0.038, 0.075, 0], [0.042, 0.1, 0.008], [0.045, 0.118, 0.013], [0.047, 0.133, 0.016],
+];
+
+// Used when the tracker loses a hand and for idle animation: an open paw continuing the forearm.
+export function relaxedHand(el, wr, side, palmFacing = new THREE.Vector3(0, 0, 1)) {
+  const dir = new THREE.Vector3().subVectors(wr, el).normalize();
+  const n = palmFacing.clone().addScaledVector(dir, -palmFacing.dot(dir)).normalize();
+  const xAxis = new THREE.Vector3().crossVectors(dir, n).normalize();
+  const m = new THREE.Matrix4().makeBasis(xAxis, dir, n);
+  return HAND_TEMPLATE.map(([x, y, z]) => {
+    const p = new THREE.Vector3(side === 1 ? -x : x, y, z).applyMatrix4(m);
+    return [p.x + wr.x, p.y + wr.y, p.z + wr.z];
+  });
+}
+
+// Idle: breathing, blinking and a friendly wave with the right paw.
+export function idleFrame(t, wave = true) {
+  const breathe = Math.sin(t * 2) * 0.006;
+  const pose = Array.from({ length: 33 }, () => [0, 0, 0]);
+  const set = (i, x, y, z) => { pose[i] = [x, y, z]; };
+  set(P.L_SH, 0.17, 0.5 + breathe, 0);
+  set(P.R_SH, -0.17, 0.5 + breathe, 0);
+  set(P.L_HIP, 0.11, 0, 0);
+  set(P.R_HIP, -0.11, 0, 0);
+  set(P.L_EAR, 0.07, 0.66 + breathe, -0.02);
+  set(P.R_EAR, -0.07, 0.66 + breathe, -0.02);
+  set(P.L_EL, 0.24, 0.27, 0.04);
+  set(P.L_WR, 0.16, 0.1, 0.16);
+  const swing = wave ? Math.sin(t * 6) * 0.07 : 0;
+  if (wave) {
+    set(P.R_EL, -0.3, 0.48, 0.06);
+    set(P.R_WR, -0.33 + swing, 0.72, 0.1);
+  } else {
+    set(P.R_EL, -0.24, 0.27, 0.04);
+    set(P.R_WR, -0.16, 0.1, 0.16);
+  }
+  const blinkPhase = t % 4.2;
+  const blink = blinkPhase < 0.12 ? 1 : 0;
+  const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0, Math.sin(t * 0.8) * 0.06));
+  const v = (i) => new THREE.Vector3(...pose[i]);
+  return {
+    pose,
+    left: relaxedHand(v(P.L_EL), v(P.L_WR), -1, new THREE.Vector3(-0.3, 0.2, 1)),
+    right: relaxedHand(v(P.R_EL), v(P.R_WR), 1),
+    headQuat: tilt.toArray(),
+    face: { jaw: wave ? 0.25 : 0.05, smile: 1, browUp: wave ? 0.4 : 0, blinkL: blink, blinkR: blink },
+  };
+}
+
+// Game-style weather around Bruno: falling rain or snow, or a soft sun glow.
+class WeatherFx {
+  constructor(scene) {
+    this.scene = scene;
+    this.kind = null;
+    const n = 600;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 2.4;
+      pos[i * 3 + 1] = Math.random() * 1.6 - 0.3;
+      pos[i * 3 + 2] = -0.6 - Math.random() * 0.8;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.particles = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.018, color: 0xffffff, transparent: true, opacity: 0.85 }));
+    this.particles.visible = false;
+    scene.add(this.particles);
+    this.sun = new THREE.Mesh(new THREE.CircleGeometry(0.22, 40), new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.9 }));
+    this.sun.position.set(0.62, 0.95, -1.2);
+    this.sun.visible = false;
+    scene.add(this.sun);
+    this.cloud = new THREE.Group();
+    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    for (const [x, y, r] of [[0, 0, 0.12], [0.13, 0.02, 0.1], [-0.13, 0.01, 0.09], [0.06, 0.08, 0.1]]) {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(r, 30), cm);
+      c.position.set(x, y, 0);
+      this.cloud.add(c);
+    }
+    this.cloud.position.set(-0.45, 0.98, -1.1);
+    this.cloud.visible = false;
+    scene.add(this.cloud);
+    for (const o of [this.particles, this.sun, this.cloud]) o.layers.set(0);
+  }
+
+  set(kind) {
+    this.kind = kind;
+    const rain = kind === "rain" || kind === "storm";
+    const snow = kind === "snow";
+    this.particles.visible = rain || snow;
+    this.particles.material.color.set(rain ? 0x7fb3ff : 0xffffff);
+    this.particles.material.size = rain ? 0.012 : 0.03;
+    this.sun.visible = kind === "sun" || kind === "partly";
+    this.cloud.visible = ["partly", "cloud", "rain", "storm", "snow", "fog"].includes(kind);
+  }
+
+  update(dt) {
+    if (!this.particles.visible) return;
+    const speed = this.kind === "snow" ? 0.25 : 1.6;
+    const a = this.particles.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+      let y = a.getY(i) - speed * dt;
+      if (y < -0.3) y += 1.6;
+      a.setY(i, y);
+      if (this.kind === "snow") a.setX(i, a.getX(i) + Math.sin(y * 6 + i) * 0.002);
+    }
+    a.needsUpdate = true;
+  }
+}
