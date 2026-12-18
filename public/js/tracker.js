@@ -180,3 +180,62 @@ export function frameAt(track, seconds) {
   const j = Math.min(i + 1, track.frames.length - 1);
   return lerpFrame(track.frames[i], track.frames[j], x - i);
 }
+
+// ---------- Sign library helpers ----------
+
+// Round to millimeters so saved tracks stay small.
+export function compactTrack(track) {
+  const r = (v) => Math.round(v * 1000) / 1000;
+  const pts = (a) => (a ? a.map((p) => p.map(r)) : null);
+  return {
+    fps: track.fps,
+    duration: track.duration,
+    aspect: track.aspect,
+    frames: track.frames.map((f) => ({
+      pose: pts(f.pose),
+      left: pts(f.left),
+      right: pts(f.right),
+      headQuat: f.headQuat ? f.headQuat.map((v) => Math.round(v * 1e4) / 1e4) : null,
+      face: f.face ? Object.fromEntries(Object.entries(f.face).map(([k, v]) => [k, Math.round(v * 100) / 100])) : null,
+    })),
+  };
+}
+
+// Each Sign-Speak clip starts and ends with the hands resting. Find the part where a hand is up and signing.
+export function activeRange(track) {
+  const f = track.frames;
+  const isActive = (fr) => {
+    const p = fr.pose;
+    const hipY = (p[P.L_HIP][1] + p[P.R_HIP][1]) / 2;
+    const shY = (p[P.L_SH][1] + p[P.R_SH][1]) / 2;
+    const line = hipY + 0.3 * (shY - hipY);
+    return p[P.L_WR][1] > line || p[P.R_WR][1] > line;
+  };
+  let start = f.findIndex(isActive);
+  if (start < 0) return [0, f.length - 1];
+  let end = f.length - 1;
+  while (end > start && !isActive(f[end])) end--;
+  return [Math.max(0, start - 2), Math.min(f.length - 1, end + 2)];
+}
+
+// Joins saved pieces into one performance: trims the resting parts and blends from one sign into the next.
+export function stitch(pieces, { blendFrames = 5 } = {}) {
+  const fps = pieces[0].track.fps;
+  const frames = [];
+  const timeline = [];
+  pieces.forEach((piece, n) => {
+    const [a, b] = activeRange(piece.track);
+    const clip = piece.track.frames.slice(a, b + 1);
+    if (frames.length && clip.length) {
+      const from = frames[frames.length - 1];
+      for (let i = 1; i <= blendFrames; i++) frames.push(lerpFrame(from, clip[0], easeInOut(i / (blendFrames + 1))));
+    }
+    timeline.push({ index: n, text: piece.text, start: frames.length / fps, sourceStart: a / piece.track.fps });
+    frames.push(...clip);
+  });
+  const duration = frames.length / fps;
+  timeline.forEach((t, i) => { t.end = i + 1 < timeline.length ? timeline[i + 1].start : duration; });
+  return { fps, frames, duration, timeline };
+}
+
+function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }

@@ -1,37 +1,63 @@
 import { BearStage, idleFrame } from "./js/bear3d.js";
-import { trackVideo, frameAt, loadTracker } from "./js/tracker.js";
+import { trackVideo, frameAt, loadTracker, compactTrack, stitch } from "./js/tracker.js";
+import { learnPieces } from "./js/library.js";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
 
 const stage = new BearStage($("bearCanvas"));
-const video = $("signVideo");
-let track = null;
-let currentUrl = null;
-const trackCache = new Map(); // script -> { url, track }
+const pip = $("signVideo");
+let show = null; // stitched performance: { frames, fps, duration, timeline, pieces }
+let clock = 0;
+let speed = 1;
+let playing = false;
+let currentPiece = -1;
 
 // ---------- Animation loop ----------
 let last = performance.now();
 let idleT = 0;
-let signing = false;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   idleT += dt;
-  if (signing && track) {
-    stage.apply(frameAt(track, video.currentTime));
-  } else {
-    stage.apply(idleFrame(idleT, !track));
+  if (playing && show) {
+    clock += dt * speed;
+    if (clock >= show.duration) {
+      playing = false;
+      idleT = 0;
+      setCaption("");
+      pip.pause();
+    } else {
+      stage.apply(frameAt(show, clock));
+      syncPiece();
+    }
   }
+  if (!playing) stage.apply(idleFrame(idleT, !show));
   stage.render(dt);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__bear = { stage, get track() { return track; } }; // handy for debugging
+window.__bear = { stage, get show() { return show; } }; // handy for debugging
 
-// The (hidden) Sign-Speak video is the clock, so speed changes and the picture-in-picture stay in sync.
-video.addEventListener("play", () => { signing = true; });
-video.addEventListener("ended", () => { signing = false; idleT = 0; });
+// Caption and the optional picture-in-picture follow whichever piece is being signed.
+function syncPiece() {
+  const i = show.timeline.findIndex((t) => clock >= t.start && clock < t.end);
+  if (i < 0 || i === currentPiece) return;
+  currentPiece = i;
+  const t = show.timeline[i];
+  setCaption(t.text);
+  if (!pip.hidden) {
+    pip.src = show.pieces[i].videoUrl;
+    pip.currentTime = t.sourceStart;
+    pip.playbackRate = speed;
+    pip.play().catch(() => {});
+  }
+}
+
+function setCaption(text) {
+  $("caption").textContent = text;
+  $("caption").hidden = !text;
+}
 
 // ---------- UI helpers ----------
 function showError(msg) {
@@ -64,24 +90,11 @@ function renderCard(r) {
   stage.setWeather(r.condition.icon);
 }
 
-async function fetchSignVideo(text) {
-  const res = await fetch("/api/sign", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Signing failed (${res.status})`);
-  }
-  return res.blob();
-}
-
 function play() {
-  video.currentTime = 0;
-  signing = true;
+  clock = 0;
+  currentPiece = -1;
+  playing = true;
   $("screenMsg").hidden = true;
-  video.play().catch(() => {});
 }
 
 // ---------- Main flow ----------
@@ -92,32 +105,16 @@ $("search").addEventListener("submit", async (e) => {
   const units = new FormData(e.target).get("units");
   if (!city) return;
 
-  video.pause();
-  signing = false;
+  playing = false;
   setLoading(true, "Checking the sky…");
-  loadTracker().catch(() => {}); // start downloading the tracking model in parallel
   try {
     const wres = await fetch(`/api/weather?city=${encodeURIComponent(city)}&units=${units}`);
     const report = await wres.json();
     if (!wres.ok) throw new Error(report.error || "Could not get the weather.");
     renderCard(report);
 
-    let cached = trackCache.get(report.script);
-    if (!cached) {
-      setLoading(true, "Getting the ASL from Sign-Speak…");
-      const blob = await fetchSignVideo(report.script);
-      const url = URL.createObjectURL(blob);
-      setLoading(true, "Bruno is learning the signs…", 0);
-      const t = await trackVideo(url, (p) => setLoading(true, "Bruno is learning the signs…", p));
-      cached = { url, track: t };
-      trackCache.set(report.script, cached);
-    }
-    if (currentUrl !== cached.url) {
-      currentUrl = cached.url;
-      video.src = cached.url;
-      await new Promise((r) => video.addEventListener("loadeddata", r, { once: true }));
-    }
-    track = cached.track;
+    const pieces = await learnPieces(report.pieces, (msg, p) => setLoading(true, msg, p));
+    show = { ...stitch(pieces), pieces };
     $("controls").hidden = false;
     setLoading(false);
     play();
@@ -128,17 +125,20 @@ $("search").addEventListener("submit", async (e) => {
   }
 });
 
-$("replay").addEventListener("click", () => { if (track) play(); });
+$("replay").addEventListener("click", () => { if (show) play(); });
 
 function setSpeed(rate, btn) {
-  video.playbackRate = rate;
+  speed = rate;
+  pip.playbackRate = rate;
   for (const b of [$("slower"), $("normal")]) b.setAttribute("aria-pressed", String(b === btn));
 }
 $("slower").addEventListener("click", (e) => setSpeed(0.6, e.currentTarget));
 $("normal").addEventListener("click", (e) => setSpeed(1, e.currentTarget));
 $("showVideo").addEventListener("click", (e) => {
-  video.hidden = !video.hidden;
-  e.currentTarget.setAttribute("aria-pressed", String(!video.hidden));
+  pip.hidden = !pip.hidden;
+  if (pip.hidden) pip.pause();
+  currentPiece = -1; // resync on the next frame
+  e.currentTarget.setAttribute("aria-pressed", String(!pip.hidden));
 });
 
 // Share links like /?city=Denver

@@ -7,7 +7,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { describeWeather, buildScript } = require("./lib/weather-text");
+const { describeWeather, buildScript, buildPieces, commonPieces } = require("./lib/weather-text");
 
 const envOverrides = [];
 loadEnv(path.join(__dirname, ".env"));
@@ -26,9 +26,12 @@ const VENDOR = {
   "/vendor/mediapipe/": path.join(__dirname, "node_modules/@mediapipe/tasks-vision"),
 };
 
-// Small in-memory cache so replaying the same report does not spend API quota.
-const videoCache = new Map(); // script -> Buffer
-const VIDEO_CACHE_MAX = 30;
+// The sign library: every piece Sign-Speak has signed is saved here (video + Bruno's motion track)
+// and reused, so each phrase, number or city is only generated once.
+const SIGN_DIR = path.resolve(process.env.SIGN_CACHE_DIR || path.join(__dirname, "cache", "signs"));
+fs.mkdirSync(SIGN_DIR, { recursive: true });
+const inflight = new Map(); // key -> Promise, so two viewers never pay for the same piece twice
+const MAX_TRACK_BYTES = 4 * 1024 * 1024;
 
 // Reads KEY=value lines from .env. Values in .env win over variables already set in the shell,
 // so an old key left in the system environment can't silently override the file.
@@ -100,6 +103,7 @@ async function getReport(city, units) {
   };
   report.condition = describeWeather(report.code);
   report.script = buildScript(report);
+  report.pieces = buildPieces(report);
   return report;
 }
 
@@ -107,7 +111,6 @@ async function getReport(city, units) {
 // GET /sign/generations/{id} until it completes and download the MP4 from output.url.
 async function produceSign(english) {
   if (!SIGN_SPEAK_KEY) throw httpError(500, "SIGN_SPEAK_API_KEY is not set on the server. Add it to .env.");
-  if (videoCache.has(english)) return videoCache.get(english);
 
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${SIGN_SPEAK_KEY}` };
   const res = await fetch(`${SIGN_SPEAK_BASE}/sign/generations`, {
@@ -133,11 +136,56 @@ async function produceSign(english) {
 
   const file = await fetch(job.output.url); // short-lived presigned URL, no auth header
   if (!file.ok) throw httpError(502, `Could not download the signing video (${file.status}).`);
-  const video = Buffer.from(await file.arrayBuffer());
+  return Buffer.from(await file.arrayBuffer());
+}
 
-  if (videoCache.size >= VIDEO_CACHE_MAX) videoCache.delete(videoCache.keys().next().value);
-  videoCache.set(english, video);
-  return video;
+function normalizePiece(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
+function pieceKey(text) {
+  return crypto.createHash("sha256").update(`${SIGN_MODEL}|${SIGN_AVATAR}|${text.toLowerCase()}`).digest("hex").slice(0, 32);
+}
+
+const signFile = (key, ext) => path.join(SIGN_DIR, `${key}.${ext}`);
+
+function pieceInfo(key, text) {
+  const tracked = fs.existsSync(signFile(key, "json"));
+  return { key, text, video: `/api/signs/${key}.mp4`, track: tracked ? `/api/signs/${key}.json` : null, learned: tracked };
+}
+
+// Returns the saved piece, generating it with Sign-Speak the first time.
+async function getPiece(rawText) {
+  const text = normalizePiece(rawText);
+  if (!text) throw httpError(400, "Nothing to sign.");
+  const key = pieceKey(text);
+  if (fs.existsSync(signFile(key, "mp4"))) return { ...pieceInfo(key, text), generated: false };
+  if (!inflight.has(key)) {
+    inflight.set(key, (async () => {
+      const video = await produceSign(text);
+      fs.writeFileSync(signFile(key, "txt"), text);
+      fs.writeFileSync(signFile(key, "mp4"), video);
+      console.log(`Learned a new sign from Sign-Speak: "${text}"`);
+    })().finally(() => inflight.delete(key)));
+  }
+  await inflight.get(key);
+  return { ...pieceInfo(key, text), generated: true };
+}
+
+function saveTrack(key, body) {
+  if (!/^[a-f0-9]{32}$/.test(key) || !fs.existsSync(signFile(key, "mp4"))) throw httpError(404, "Unknown sign.");
+  const track = JSON.parse(body);
+  if (!track || !Array.isArray(track.frames) || !track.frames.length || typeof track.fps !== "number") throw httpError(400, "Bad track.");
+  fs.writeFileSync(signFile(key, "json"), JSON.stringify(track));
+}
+
+function librarySummary() {
+  const files = fs.readdirSync(SIGN_DIR);
+  const keys = files.filter((f) => f.endsWith(".mp4")).map((f) => f.slice(0, -4));
+  return keys.map((k) => {
+    const txt = fs.existsSync(signFile(k, "txt")) ? fs.readFileSync(signFile(k, "txt"), "utf8") : "";
+    return pieceInfo(k, txt);
+  });
 }
 
 async function signSpeakError(res) {
@@ -166,12 +214,12 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function readBody(req) {
+function readBody(req, limit = 10_000) {
   return new Promise((resolve, reject) => {
     let data = "";
     req.on("data", (chunk) => {
       data += chunk;
-      if (data.length > 10_000) reject(httpError(413, "Request too large"));
+      if (data.length > limit) { reject(httpError(413, "Request too large")); req.destroy(); }
     });
     req.on("end", () => resolve(data));
     req.on("error", reject);
@@ -185,6 +233,8 @@ const MIME = {
   ".mjs": "text/javascript; charset=utf-8",
   ".wasm": "application/wasm",
   ".map": "application/json",
+  ".json": "application/json",
+  ".mp4": "video/mp4",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -218,13 +268,42 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, await getReport(city, units));
     }
 
-    if (req.method === "POST" && url.pathname === "/api/sign") {
+    // Get one piece of signing: reused from the library, or generated once by Sign-Speak.
+    if (req.method === "POST" && url.pathname === "/api/piece") {
       const { text } = JSON.parse((await readBody(req)) || "{}");
-      const english = String(text || "").trim().slice(0, 600);
-      if (!english) throw httpError(400, "Nothing to sign.");
-      const video = await produceSign(english);
-      res.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": video.length });
-      return res.end(video);
+      return sendJson(res, 200, await getPiece(text));
+    }
+
+    // Save Bruno's motion for a piece, tracked in the browser, so nobody has to track it again.
+    const trackMatch = url.pathname.match(/^\/api\/signs\/([a-f0-9]{32})\.json$/);
+    if (req.method === "PUT" && trackMatch) {
+      saveTrack(trackMatch[1], await readBody(req, MAX_TRACK_BYTES));
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const fileMatch = url.pathname.match(/^\/api\/signs\/([a-f0-9]{32})\.(mp4|json)$/);
+    if (req.method === "GET" && fileMatch) {
+      const file = signFile(fileMatch[1], fileMatch[2]);
+      if (!fs.existsSync(file)) throw httpError(404, "Not learned yet.");
+      const size = fs.statSync(file).size;
+      const headers = { "Content-Type": MIME["." + fileMatch[2]], "Cache-Control": "no-cache", "Accept-Ranges": "bytes" };
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+      if (range && (range[1] || range[2])) { // video seeking asks for byte ranges
+        const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+        const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+        if (start >= size || start > end) { res.writeHead(416, { "Content-Range": `bytes */${size}` }); return res.end(); }
+        res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": end - start + 1 });
+        return fs.createReadStream(file, { start, end }).pipe(res);
+      }
+      res.writeHead(200, { ...headers, "Content-Length": size });
+      return fs.createReadStream(file).pipe(res);
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/library") {
+      const numbers = url.searchParams.get("numbers") !== "0";
+      const common = commonPieces({ numbers }).map((t) => pieceInfo(pieceKey(normalizePiece(t)), normalizePiece(t)));
+      for (const c of common) c.saved = fs.existsSync(signFile(c.key, "mp4"));
+      return sendJson(res, 200, { common, saved: librarySummary().length });
     }
 
     if (req.method === "GET" && url.pathname === "/api/status") {
@@ -249,4 +328,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, getReport, produceSign };
+module.exports = { server, getReport, produceSign, getPiece };

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Teach Bruno – Bear ASL Weather</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .learn { background: var(--card); border-radius: 28px; padding: 24px 28px; max-width: 720px; width: 100%; box-shadow: 0 10px 30px #0000001a; }
+    .learn ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-height: 320px; overflow: auto; }
+    .learn li { padding: 4px 10px; border-radius: 99px; background: #eee; font-size: .9rem; }
+    .learn li.saved { background: #d8f5d0; }
+    .learn li.working { background: #ffe2c2; }
+    .learn li.failed { background: #ffd0d0; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+    .bar { width: 100%; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Teach Bruno</h1>
+    <p class="tagline">Learn the common signs once, so weather reports start right away.</p>
+  </header>
+  <main class="learn">
+    <p>This gets each common phrase and number from Sign-Speak one time (this uses Sign-Speak credits),
+      then Bruno practices it and saves it. City names are learned the first time someone asks for that city.</p>
+    <div class="row">
+      <label><input type="checkbox" id="numbers" checked /> Include numbers 0–110</label>
+      <button type="button" id="start">Start teaching</button>
+    </div>
+    <p id="summary" aria-live="polite"></p>
+    <div class="bar" id="bar"><span id="barFill"></span></div>
+    <ul id="list"></ul>
+    <p><a href="/">← Back to the weather</a></p>
+  </main>
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js", "@mediapipe/tasks-vision": "/vendor/mediapipe/vision_bundle.mjs" } }
+  </script>
+  <script type="module">
+    import { libraryStatus, requestPiece, loadPiece } from "/js/library.js";
+    const $ = (id) => document.getElementById(id);
+    let items = [];
+
+    async function refresh() {
+      const { common } = await libraryStatus($("numbers").checked);
+      items = common;
+      $("list").replaceChildren(...items.map((it) => {
+        const li = document.createElement("li");
+        li.textContent = it.text;
+        li.className = it.learned ? "saved" : "";
+        it.el = li;
+        return li;
+      }));
+      const learned = items.filter((i) => i.learned).length;
+      $("summary").textContent = `Bruno knows ${learned} of ${items.length} common signs.`;
+      $("barFill").style.width = `${(learned / items.length) * 100}%`;
+    }
+
+    $("numbers").addEventListener("change", refresh);
+    $("start").addEventListener("click", async () => {
+      $("start").disabled = true;
+      const todo = items.filter((i) => !i.learned);
+      let done = 0, failed = 0;
+      // Generate a few at a time, but track one at a time (tracking uses the graphics card).
+      let next = 0;
+      const tracking = [];
+      await Promise.all(Array.from({ length: 3 }, async () => {
+        while (next < todo.length) {
+          const it = todo[next++];
+          it.el.className = "working";
+          try {
+            const info = await requestPiece(it.text);
+            const prev = tracking.length ? tracking[tracking.length - 1] : Promise.resolve();
+            const mine = prev.then(() => loadPiece(info));
+            tracking.push(mine.catch(() => {}));
+            await mine;
+            it.el.className = "saved";
+          } catch (err) {
+            console.error(err);
+            it.el.className = "failed";
+            it.el.title = err.message;
+            failed++;
+          }
+          done++;
+          $("summary").textContent = `Teaching… ${done} of ${todo.length} done${failed ? `, ${failed} failed` : ""}.`;
+          $("barFill").style.width = `${(done / todo.length) * 100}%`;
+        }
+      }));
+      $("start").disabled = false;
+      await refresh();
+    });
+    refresh();
+  </script>
+</body>
+</html>
