@@ -338,6 +338,16 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(file).pipe(res);
     }
 
+    // Hang up a live call with the secret key. The browser's one-session client secret can stop
+    // working once the session is over, so hanging up from the browser can fail with 401.
+    if (req.method === "POST" && url.pathname === "/api/realtime/hangup") {
+      const { callId } = JSON.parse((await readBody(req)) || "{}");
+      if (!/^call_[A-Za-z0-9]+$/.test(String(callId || ""))) throw httpError(400, "Bad call id.");
+      const r = await fetch(`${SIGN_SPEAK_BASE}/realtime/calls/${callId}`, { method: "DELETE", headers: { Authorization: `Bearer ${SIGN_SPEAK_KEY}` } });
+      if (!r.ok && r.status !== 404 && r.status !== 409) console.warn(`Sign-Speak hang up returned ${r.status}`);
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (req.method === "POST" && url.pathname === "/api/realtime/session") {
       return sendJson(res, 200, await createRealtimeSession());
     }
