@@ -91,6 +91,10 @@ function renderCard(r) {
   $("card").hidden = false;
   $("stage").dataset.weather = r.condition.icon;
   stage.setWeather(r.condition.icon);
+  const feelsF = r.units === "C" ? (r.feelsLike * 9) / 5 + 32 : r.feelsLike;
+  const hot = feelsF >= 85;
+  const rainy = ["rain", "storm"].includes(r.condition.icon) || r.rainChance >= 50;
+  stage.setOutfit({ scarf: feelsF <= 45, sunglasses: hot, bottle: hot, umbrella: rainy });
 }
 
 function play() {

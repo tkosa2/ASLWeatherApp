@@ -121,6 +121,8 @@ export class BearStage {
       this.brows.push(brow);
     }
 
+    this._buildOutfit(h);
+
     // Arms and paws (layer 1, drawn over the body)
     this.arms = {};
     for (const side of ["left", "right"]) {
@@ -159,6 +161,91 @@ export class BearStage {
 
   setWeather(kind) { this.weather.set(kind); }
 
+  // Weather outfit: scarf when it's cold, sunglasses and a water bottle when it's hot.
+  setOutfit({ scarf = false, sunglasses = false, bottle = false, umbrella = false } = {}) {
+    this.umbrella.visible = umbrella;
+    this.scarf.visible = scarf;
+    this.sunglasses.visible = sunglasses;
+    this.bottle.visible = bottle;
+  }
+
+  _buildOutfit(head) {
+    const mesh = (geo, color, parent) => {
+      const m = new THREE.Mesh(geo, this.mat(color));
+      m.layers.set(0);
+      parent.add(m);
+      return m;
+    };
+
+    // Scarf: a striped wrap around the neck with a tail hanging down the front.
+    this.scarf = new THREE.Group();
+    this.bear.add(this.scarf);
+    const wrap = mesh(new THREE.TorusGeometry(0.1, 0.038, 14, 36), 0xd64545, this.scarf);
+    wrap.rotation.x = Math.PI / 2;
+    wrap.scale.set(1.15, 1, 1);
+    const stripe = mesh(new THREE.TorusGeometry(0.1, 0.04, 10, 36, Math.PI * 2), 0xffffff, this.scarf);
+    stripe.rotation.x = Math.PI / 2;
+    stripe.scale.set(1.15, 1, 0.25);
+    const tail = mesh(new THREE.BoxGeometry(0.07, 0.2, 0.025), 0xd64545, this.scarf);
+    tail.position.set(0.07, -0.1, 0.11);
+    tail.rotation.z = 0.12;
+    for (const y of [-0.06, -0.14]) {
+      const band = mesh(new THREE.BoxGeometry(0.072, 0.025, 0.027), 0xffffff, this.scarf);
+      band.position.set(0.07 + 0.12 * y * -0.1, -0.1 + (y + 0.1), 0.111);
+      band.rotation.z = 0.12;
+    }
+    const fringe = mesh(new THREE.BoxGeometry(0.07, 0.02, 0.026), 0xb03030, this.scarf);
+    fringe.position.set(0.058, -0.205, 0.11);
+    fringe.rotation.z = 0.12;
+    this.scarf.visible = false;
+
+    // Sunglasses on the head, so they turn with it. Brows stay visible above them for ASL expressions.
+    this.sunglasses = new THREE.Group();
+    head.add(this.sunglasses);
+    const lensGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.008, 28);
+    for (const s of [-1, 1]) {
+      const lens = mesh(lensGeo, 0x1d1d2b, this.sunglasses);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(s * 0.05, 0.03, 0.128);
+      const glint = mesh(new THREE.CircleGeometry(0.008, 12), 0xffffff, this.sunglasses);
+      glint.position.set(s * 0.05 - 0.012, 0.043, 0.1325);
+      const arm = mesh(new THREE.BoxGeometry(0.006, 0.006, 0.11), 0x1d1d2b, this.sunglasses);
+      arm.position.set(s * 0.083, 0.035, 0.078);
+      arm.rotation.y = s * 0.35;
+    }
+    const bridge = mesh(new THREE.BoxGeometry(0.04, 0.007, 0.006), 0x1d1d2b, this.sunglasses);
+    bridge.position.set(0, 0.04, 0.132);
+    this.sunglasses.visible = false;
+
+    // Water bottle clipped to Bruno's side, out of the way of his signing paws.
+    this.bottle = new THREE.Group();
+    this.bear.add(this.bottle);
+    const body = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.15, 20), 0x4fb3ff, this.bottle);
+    body.material = new THREE.MeshToonMaterial({ color: 0x4fb3ff, gradientMap: this.grad, transparent: true, opacity: 0.85 });
+    const water = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 20), 0x2a7fd4, this.bottle);
+    water.position.y = -0.02;
+    const cap = mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.035, 16), 0x2f855a, this.bottle);
+    cap.position.y = 0.092;
+    const label = mesh(new THREE.CylinderGeometry(0.0355, 0.0355, 0.04, 20, 1, true), 0xffffff, this.bottle);
+    label.position.y = 0.01;
+    this.bottle.visible = false;
+
+    // Umbrella on a pole behind Bruno's back, so both paws stay free to sign.
+    this.umbrella = new THREE.Group();
+    this.bear.add(this.umbrella);
+    const colors = [0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff];
+    colors.forEach((c, i) => {
+      const panel = mesh(new THREE.ConeGeometry(0.34, 0.13, 8, 1, true, (i * Math.PI) / 4, Math.PI / 4), c, this.umbrella);
+      panel.material = new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad, side: THREE.DoubleSide });
+      panel.position.y = 0.065;
+    });
+    const tip = mesh(new THREE.SphereGeometry(0.014, 10, 8), 0x2f2f2f, this.umbrella);
+    tip.position.y = 0.135;
+    const pole = mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 10), 0x5a4636, this.umbrella);
+    pole.position.y = -0.31;
+    this.umbrella.visible = false;
+  }
+
   placeSegment(mesh, a, b) {
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
@@ -194,6 +281,23 @@ export class BearStage {
     this.head.position.copy(headC);
     if (frame.headQuat) this.head.quaternion.fromArray(frame.headQuat);
     this.placeSegment(this.neck, shMid, headC);
+
+    // Outfit follows the body
+    if (this.scarf.visible) {
+      this.scarf.position.copy(shMid).lerp(headC, 0.18);
+      this.scarf.quaternion.copy(this.torso.quaternion);
+      this.scarf.scale.setScalar(Math.max(0.85, shW / 0.34));
+    }
+    if (this.umbrella.visible) {
+      // Canopy above the head, pole running down behind the back.
+      this.umbrella.position.copy(headC).add(new THREE.Vector3(0, 0.23, -0.14));
+      this.umbrella.rotation.set(-0.12, 0, 0.08);
+    }
+    if (this.bottle.visible) {
+      const side = new THREE.Vector3(-shW * 0.7, -torsoH * 0.18, 0.06).applyQuaternion(this.torso.quaternion);
+      this.bottle.position.copy(torsoC).add(side);
+      this.bottle.quaternion.copy(this.torso.quaternion);
+    }
 
     // Face expression
     const f = frame.face || {};
