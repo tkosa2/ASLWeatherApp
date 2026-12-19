@@ -113,6 +113,9 @@ export function toFrame(res, W, H) {
       blinkL: s.eyeBlinkLeft || 0,
       blinkR: s.eyeBlinkRight || 0,
       puff: s.cheekPuff || 0,
+      frown: ((s.mouthFrownLeft || 0) + (s.mouthFrownRight || 0)) / 2,
+      pucker: Math.max(s.mouthPucker || 0, s.mouthFunnel || 0),
+      squint: ((s.eyeSquintLeft || 0) + (s.eyeSquintRight || 0)) / 2,
     };
   } else if (face && face.length >= 468) {
     const d = (a, b) => Math.hypot((face[a].x - face[b].x) * W, (face[a].y - face[b].y) * H);

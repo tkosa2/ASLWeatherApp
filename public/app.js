@@ -3,6 +3,7 @@ import { trackVideo, frameAt, loadTracker, compactTrack, stitch } from "./js/tra
 import { learnPieces } from "./js/library.js";
 import { SignIn } from "./js/signin.js";
 import { cityFromSigns } from "./js/city-from-signs.mjs";
+import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -14,6 +15,8 @@ let clock = 0;
 let speed = 1;
 let playing = false;
 let currentPiece = -1;
+let outfit = {}; // what Bruno wears for this report
+let acting = null; // weather actions before signing: { queue: [kind], t, done }
 
 // ---------- Animation loop ----------
 let last = performance.now();
@@ -22,7 +25,22 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   idleT += dt;
-  if (playing && show) {
+  if (acting) {
+    acting.t += dt;
+    if (acting.t >= actionDuration(acting.queue[0])) {
+      const kind = acting.queue.shift();
+      // The scarf and umbrella stay on once Bruno has put them on.
+      if (kind === "scarf") stage.setOutfit({ ...stage.outfitFlags(), scarf: true });
+      if (kind === "umbrella") stage.setOutfit({ ...stage.outfitFlags(), umbrella: true });
+      acting.t = 0;
+      if (!acting.queue.length) {
+        const done = acting.done;
+        acting = null;
+        done();
+      }
+    }
+    if (acting) stage.apply(actionFrame(acting.queue[0], acting.t));
+  } else if (playing && show) {
     clock += dt * speed;
     if (clock >= show.duration) {
       playing = false;
@@ -34,12 +52,12 @@ function loop(now) {
       syncPiece();
     }
   }
-  if (!playing) stage.apply(idleFrame(idleT, !show));
+  if (!playing && !acting) stage.apply(idleFrame(idleT, !show));
   stage.render(dt);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__bear = { stage, get show() { return show; } }; // handy for debugging
+window.__bear = { stage, get show() { return show; }, act: (kinds, done = () => {}) => act(kinds, done) }; // handy for debugging
 
 // Caption and the optional picture-in-picture follow whichever piece is being signed.
 function syncPiece() {
@@ -94,7 +112,16 @@ function renderCard(r) {
   const feelsF = r.units === "C" ? (r.feelsLike * 9) / 5 + 32 : r.feelsLike;
   const hot = feelsF >= 85;
   const rainy = ["rain", "storm"].includes(r.condition.icon) || r.rainChance >= 50;
-  stage.setOutfit({ scarf: feelsF <= 45, sunglasses: hot, bottle: hot, umbrella: rainy });
+  outfit = { scarf: feelsF <= 45, sunglasses: hot, bottle: hot, umbrella: rainy };
+  // The scarf and umbrella go on during the weather actions, right before Bruno signs.
+  stage.setOutfit({ ...outfit, scarf: false, umbrella: false });
+}
+
+// Play the weather actions (umbrella, glass of water, scarf), then call done.
+function act(kinds, done) {
+  if (!kinds.length) return done();
+  $("screenMsg").hidden = true;
+  acting = { queue: kinds.slice(), t: 0, done };
 }
 
 function play() {
@@ -113,6 +140,7 @@ $("search").addEventListener("submit", async (e) => {
   if (!city) return;
 
   playing = false;
+  acting = null;
   setLoading(true, "Checking the sky…");
   try {
     const wres = await fetch(`/api/weather?city=${encodeURIComponent(city)}&units=${units}`);
@@ -124,7 +152,7 @@ $("search").addEventListener("submit", async (e) => {
     show = { ...stitch(pieces, { sentenceStarts: report.sentenceStarts }), pieces };
     $("controls").hidden = false;
     setLoading(false);
-    play();
+    act(actionsForWeather({ rainy: outfit.umbrella, cold: outfit.scarf, hot: outfit.bottle }), play);
   } catch (err) {
     console.error(err);
     showError(err.message);
@@ -132,7 +160,7 @@ $("search").addEventListener("submit", async (e) => {
   }
 });
 
-$("replay").addEventListener("click", () => { if (show) play(); });
+$("replay").addEventListener("click", () => { if (show && !acting) play(); });
 
 function setSpeed(rate, btn) {
   speed = rate;
