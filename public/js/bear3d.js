@@ -102,21 +102,33 @@ export class BearStage {
       return m;
     };
     add(FUR, 0.145, 0, 0, 0, 1.05, 0.95, 0.95);
+    this.cheeks = [];
     for (const s of [-1, 1]) {
       add(FUR, 0.05, s * 0.095, 0.1, -0.01, 1, 1, 0.6);
       add(CHEEK, 0.03, s * 0.095, 0.1, 0.012, 1, 1, 0.4);
-      add(CHEEK, 0.024, s * 0.07, -0.035, 0.1, 1, 0.65, 0.4);
+      this.cheeks.push(add(CHEEK, 0.024, s * 0.07, -0.035, 0.1, 1, 0.65, 0.4));
     }
     this.muzzle = add(FUR_LIGHT, 0.06, 0, -0.045, 0.095, 1.15, 0.85, 0.8);
     add(INK, 0.022, 0, -0.018, 0.14, 1.3, 0.9, 0.9); // nose
-    this.mouth = add(0x8c2f2f, 0.022, 0, -0.075, 0.133, 1.2, 0.25, 0.5);
+    // Mouth: dark opening with upper teeth and a tongue, plus a lip line that curves for smiles and frowns.
+    this.mouth = new THREE.Group();
+    this.mouth.position.set(0, -0.074, 0.134);
+    h.add(this.mouth);
+    this.mouthHole = this.sphere(0x5a1a1a, 1, 0, this.mouth);
+    this.teeth = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.mat(0xffffff));
+    this.mouth.add(this.teeth);
+    this.tongue = this.sphere(0xe06b7a, 1, 0, this.mouth);
+    this.lip = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0035, 8, 24, Math.PI), this.mat(INK));
+    this.lip.rotation.z = Math.PI; // arc opening upward = smile
+    this.mouth.add(this.lip);
     this.eyes = [];
     this.brows = [];
     for (const s of [-1, 1]) {
       const eye = add(INK, 0.017, s * 0.048, 0.03, 0.115, 1, 1.2, 0.6);
       const shine = add(0xffffff, 0.005, s * 0.044, 0.037, 0.126);
       this.eyes.push({ eye, shine, baseY: 0.03 });
-      const brow = add(FUR_DARK, 0.018, s * 0.05, 0.068, 0.112, 1.6, 0.4, 0.5);
+      // Bold dark brows: eyebrow raises and furrows carry ASL grammar (questions, topics, negation).
+      const brow = add(INK, 0.02, s * 0.05, 0.07, 0.113, 1.7, 0.42, 0.5);
       brow.userData.side = s;
       this.brows.push(brow);
     }
@@ -299,22 +311,49 @@ export class BearStage {
       this.bottle.quaternion.copy(this.torso.quaternion);
     }
 
-    // Face expression
+    // Face expression, exaggerated a little like a cartoon so it reads clearly at a distance.
     const f = frame.face || {};
-    const jaw = clamp01(f.jaw || 0);
-    this.mouth.scale.set(0.026 + 0.01 * (f.puff || 0), 0.006 + 0.034 * jaw, 0.011);
-    this.mouth.position.y = -0.075 - 0.012 * jaw;
-    this.muzzle.scale.set(0.069 * (1 + 0.15 * (f.puff || 0)), 0.051 + 0.01 * jaw, 0.048);
+    const jaw = clamp01((f.jaw || 0) * 1.3);
+    const smile = clamp01((f.smile || 0) * 1.4);
+    const frown = clamp01((f.frown || 0) * 2);
+    const pucker = clamp01((f.pucker || 0) * 1.5);
+    const puff = clamp01(f.puff || 0);
+    const browUp = clamp01((f.browUp || 0) * 1.6);
+    const browDown = clamp01((f.browDown || 0) * 1.8);
+    const squint = clamp01((f.squint || 0) * 1.5);
+
+    const mouthW = 0.03 * (1 + 0.35 * smile - 0.45 * pucker + 0.2 * puff);
+    const mouthH = 0.004 + 0.05 * jaw;
+    const open = jaw > 0.08;
+    this.mouth.position.y = -0.074 - 0.01 * jaw;
+    this.mouthHole.visible = open;
+    this.mouthHole.scale.set(mouthW, mouthH, 0.012);
+    this.teeth.visible = open || smile > 0.5;
+    this.teeth.scale.set(mouthW * 1.3, open ? Math.min(0.011, mouthH * 0.45) : 0.006, 0.006);
+    this.teeth.position.set(0, open ? mouthH * 0.62 : 0.001, 0.007);
+    this.tongue.visible = jaw > 0.25;
+    this.tongue.scale.set(mouthW * 0.7, mouthH * 0.35, 0.01);
+    this.tongue.position.set(0, -mouthH * 0.55, 0.004);
+    this.lip.visible = !open;
+    const curve = smile - frown; // > 0 smile, < 0 frown
+    this.lip.rotation.z = curve >= 0 ? Math.PI : 0; // smile curves up, frown curves down
+    this.lip.scale.set((mouthW / 0.02) * 0.75, Math.max(0.25, Math.abs(curve)), 1);
+    this.lip.position.set(0, curve >= 0 ? 0.004 : -0.008, curve >= 0 ? 0 : 0.006);
+    this.muzzle.scale.set(0.069 * (1 + 0.15 * puff), 0.051 + 0.012 * jaw, 0.048);
+    for (const c of this.cheeks) c.scale.set(0.024 * (1 + 0.5 * puff + 0.25 * smile), 0.0156 * (1 + 0.5 * puff + 0.3 * smile), 0.0096);
+
     const blink = [f.blinkR || 0, f.blinkL || 0];
-    this.eyes.forEach((e, i) => {
-      const open = 1 - clamp01((blink[i] - 0.35) / 0.4);
-      e.eye.scale.y = 0.0204 * Math.max(open, 0.12);
-      e.shine.visible = open > 0.4;
+    this.eyes.forEach((e, k) => {
+      const lid = 1 - clamp01((blink[k] - 0.35) / 0.4);
+      const wide = 1 + 0.35 * browUp - 0.4 * squint - 0.2 * smile;
+      e.eye.scale.y = 0.0204 * Math.max(lid * wide, 0.12);
+      e.shine.visible = lid > 0.4;
     });
-    const browLift = 0.022 * clamp01(f.browUp || 0) - 0.014 * clamp01(f.browDown || 0);
+    const browLift = 0.036 * browUp - 0.02 * browDown;
     for (const b of this.brows) {
-      b.position.y = 0.068 + browLift;
-      b.rotation.z = b.userData.side * (0.35 * clamp01(f.browDown || 0) - 0.25 * clamp01(f.browUp || 0));
+      b.position.y = 0.07 + browLift;
+      // Furrow: inner ends down. Raise: inner ends up a little.
+      b.rotation.z = b.userData.side * (0.55 * browDown - 0.3 * browUp);
     }
 
     // Arms and paws
