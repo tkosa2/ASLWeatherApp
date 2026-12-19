@@ -9,4 +9,5 @@ test("finds the city in recognized signing", () => {
   assert.equal(cityFromSigns("fs-BOSTON WEATHER"), "Boston");
   assert.equal(cityFromSigns("NEW YORK weather"), "New York");
   assert.equal(cityFromSigns("HELLO"), "");
+  assert.equal(cityFromSigns("hey how about las vegas"), "Las Vegas");
 });

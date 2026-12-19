@@ -4,7 +4,8 @@
 const FILLER = new Set([
   "weather", "what", "whats", "how", "is", "the", "in", "at", "for", "today", "now", "tomorrow", "please",
   "tell", "me", "show", "you", "i", "want", "know", "city", "forecast", "temperature", "hello", "hi", "there",
-  "question", "wh-q", "ix", "pro", "it", "a", "an", "of", "about", "check", "will",
+  "question", "wh-q", "ix", "pro", "it", "a", "an", "of", "about", "check", "will", "hey", "like", "can",
+  "do", "does", "there", "here", "going", "to", "be", "outside", "um", "uh", "so", "ok", "okay", "tonight",
 ]);
 
 export function cityFromSigns(text) {

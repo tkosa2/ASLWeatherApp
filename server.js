@@ -69,6 +69,31 @@ async function geocode(city) {
   return place;
 }
 
+// Words people sign or type around a city name ("hey, how about Las Vegas?").
+const NOT_CITY = new Set(("hey hi hello how about what whats what's is the in at for of to a an and or today now tomorrow " +
+  "tonight please tell me show you i want know like weather forecast temperature there here it its can could do does " +
+  "will would going be outside city question wh-q ix pro check um uh so ok okay yes no thanks thank").split(" "));
+
+// Finds the city in free text. Tries the whole text first, then without filler words,
+// then shorter runs of words (longest first) until the geocoder recognizes one.
+async function findPlace(text) {
+  const tried = new Set();
+  const attempt = async (q) => {
+    q = q.trim();
+    if (!q || tried.has(q.toLowerCase()) || tried.size >= 8) return null;
+    tried.add(q.toLowerCase());
+    try { return await geocode(q); } catch (e) { if (e.status === 404) return null; throw e; }
+  };
+  const words = text.replace(/[^\p{L}\p{N}\s'.-]/gu, " ").split(/\s+/).filter(Boolean);
+  const kept = words.filter((w) => !NOT_CITY.has(w.toLowerCase().replace(/[.']/g, "")));
+  let place = (await attempt(text)) || (await attempt(kept.join(" ")));
+  for (let n = Math.min(3, kept.length - 1); !place && n >= 1; n--) {
+    for (let i = kept.length - n; !place && i >= 0; i--) place = await attempt(kept.slice(i, i + n).join(" "));
+  }
+  if (!place) throw httpError(404, `Could not find a city in "${text}". Try just the city name.`);
+  return place;
+}
+
 async function forecast(place, units) {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", place.latitude);
@@ -85,7 +110,7 @@ async function forecast(place, units) {
 }
 
 async function getReport(city, units) {
-  const place = await geocode(city);
+  const place = await findPlace(city);
   const wx = await forecast(place, units);
   const c = wx.current;
   const d = wx.daily;
@@ -381,4 +406,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, getReport, produceSign, getPiece };
+module.exports = { server, getReport, produceSign, getPiece, findPlace };
