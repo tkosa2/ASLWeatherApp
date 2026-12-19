@@ -132,7 +132,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #2b6cb0; outline-
 .facts div { background: var(--sky-2); border-radius: 14px; padding: 8px; }
 .facts dt { font-size: .85rem; opacity: .7; }
 .facts dd { margin: 0; font-weight: 800; font-size: 1.2rem; }
-.script { margin-top: 16px; text-align: left; }
+.gloss-box { margin-top: 16px; text-align: left; }
+.gloss-box h3 { font-size: .9rem; margin: 0 0 4px; opacity: .7; }
+.gloss { margin: 0; font-weight: 800; letter-spacing: .5px; line-height: 1.5; }
+.script { margin-top: 10px; text-align: left; }
 .script summary { cursor: pointer; font-weight: 700; }
 
 .error { background: #ffe1e1; color: #8a1c1c; padding: 10px 18px; border-radius: 14px; font-weight: 700; max-width: 600px; text-align: center; }

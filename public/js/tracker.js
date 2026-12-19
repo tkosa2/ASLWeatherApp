@@ -219,7 +219,8 @@ export function activeRange(track) {
 }
 
 // Joins saved pieces into one performance: trims the resting parts and blends from one sign into the next.
-export function stitch(pieces, { blendFrames = 5 } = {}) {
+export function stitch(pieces, { blendFrames = 4, sentenceStarts = [], sentenceBlend = 9 } = {}) {
+  const breaks = new Set(sentenceStarts);
   const fps = pieces[0].track.fps;
   const frames = [];
   const timeline = [];
@@ -228,7 +229,8 @@ export function stitch(pieces, { blendFrames = 5 } = {}) {
     const clip = piece.track.frames.slice(a, b + 1);
     if (frames.length && clip.length) {
       const from = frames[frames.length - 1];
-      for (let i = 1; i <= blendFrames; i++) frames.push(lerpFrame(from, clip[0], easeInOut(i / (blendFrames + 1))));
+      const k = breaks.has(n) ? sentenceBlend : blendFrames; // a slightly longer pause between sentences
+      for (let i = 1; i <= k; i++) frames.push(lerpFrame(from, clip[0], easeInOut(i / (k + 1))));
     }
     timeline.push({ index: n, text: piece.text, start: frames.length / fps, sourceStart: a / piece.track.fps });
     frames.push(...clip);

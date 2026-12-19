@@ -45,7 +45,7 @@ function syncPiece() {
   if (i < 0 || i === currentPiece) return;
   currentPiece = i;
   const t = show.timeline[i];
-  setCaption(t.text);
+  setCaption(t.text.toUpperCase());
   if (!pip.hidden) {
     pip.src = show.pieces[i].videoUrl;
     pip.currentTime = t.sourceStart;
@@ -85,6 +85,7 @@ function renderCard(r) {
   $("rain").textContent = `${r.rainChance}%`;
   $("wind").textContent = `${r.wind} ${r.windUnit}`;
   $("script").textContent = r.script;
+  $("gloss").textContent = r.gloss;
   $("card").hidden = false;
   $("stage").dataset.weather = r.condition.icon;
   stage.setWeather(r.condition.icon);
@@ -114,7 +115,7 @@ $("search").addEventListener("submit", async (e) => {
     renderCard(report);
 
     const pieces = await learnPieces(report.pieces, (msg, p) => setLoading(true, msg, p));
-    show = { ...stitch(pieces), pieces };
+    show = { ...stitch(pieces, { sentenceStarts: report.sentenceStarts }), pieces };
     $("controls").hidden = false;
     setLoading(false);
     play();
