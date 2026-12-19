@@ -30,11 +30,20 @@ test("uses Celsius wording", () => {
   assert.match(s, /9 degrees Celsius/);
 });
 
-test("splits a report into reusable pieces", () => {
-  const { buildPieces, commonPieces } = require("../lib/weather-text");
-  const pieces = buildPieces({ ...base, low: -3, condition: describeWeather(3) });
-  assert.deepEqual(pieces.slice(0, 6), ["Hello!", "Weather for Seattle.", "Now it is cloudy.", "Temperature is", "48", "degrees."]);
-  assert.ok(pieces.includes("minus"));
+test("signs in ASL order, not English order", () => {
+  const { buildPieces, buildGloss, glossText, commonPieces } = require("../lib/weather-text");
+  const r = { ...base, low: -3, condition: describeWeather(3) };
+  const sentences = buildGloss(r);
+  assert.deepEqual(sentences.slice(0, 5), [
+    ["hello"], ["Seattle", "weather"], ["now", "cloudy"], ["temperature", "48", "degrees"],
+    ["today", "high", "52", "low", "minus", "3"],
+  ]);
+  assert.deepEqual(sentences.slice(-1)[0], ["umbrella", "bring"]);
+  const flat = sentences.flat();
+  for (const w of ["is", "the", "a", "an", "it", "of", "for"]) assert.ok(!flat.includes(w), `no English filler "${w}"`);
+  assert.equal(glossText(sentences, "Seattle").split(". ")[1], "fs-SEATTLE WEATHER");
+  const { pieces, sentenceStarts } = buildPieces(r);
+  assert.deepEqual(sentenceStarts.slice(0, 3), [0, 1, 3]);
   const common = new Set(commonPieces());
-  for (const p of pieces) if (p !== "Weather for Seattle.") assert.ok(common.has(p), `"${p}" should be pre-learnable`);
+  for (const p of pieces) if (p !== "Seattle") assert.ok(common.has(p), `"${p}" should be pre-learnable`);
 });
