@@ -12,7 +12,8 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
   behind him when it rains (so both paws stay free to sign).
 - Before he signs, Bruno acts out the weather (`public/js/actions.js`): when it's cold he holds out his scarf
   and wraps it around his neck, when it rains he pops open an umbrella and twirls it over his head before slinging
-  it on his back, and when it's hot he drinks a glass of water and goes "ahh". Then his paws are free to sign.
+  it on his back, and when it's hot he drinks a glass of water and goes "ahh". Then his paws are free to sign. While he
+  waits for the next city, he keeps repeating them with a few seconds' rest in between.
 
 ## Run it
 

@@ -17,6 +17,8 @@ let playing = false;
 let currentPiece = -1;
 let outfit = {}; // what Bruno wears for this report
 let acting = null; // weather actions before signing: { queue: [kind], t, done }
+let weatherActions = []; // the actions that fit this report's weather
+const IDLE_GAP = 4; // seconds of rest between repeats of the weather actions while waiting
 
 // ---------- Animation loop ----------
 let last = performance.now();
@@ -51,6 +53,10 @@ function loop(now) {
       stage.apply(frameAt(show, clock));
       syncPiece();
     }
+  }
+  // While waiting for the next city, Bruno keeps repeating his weather actions with a short rest between.
+  if (!playing && !acting && show && weatherActions.length && idleT >= IDLE_GAP) {
+    act(weatherActions, () => { idleT = 0; });
   }
   if (!playing && !acting) stage.apply(idleFrame(idleT, !show));
   stage.render(dt);
@@ -124,6 +130,13 @@ function act(kinds, done) {
   acting = { queue: kinds.slice(), t: 0, done };
 }
 
+// Cut an action short (new city or "Sign again"), leaving Bruno fully dressed for the weather.
+function stopActing() {
+  if (!acting) return;
+  acting = null;
+  stage.setOutfit(outfit);
+}
+
 function play() {
   clock = 0;
   currentPiece = -1;
@@ -141,6 +154,7 @@ $("search").addEventListener("submit", async (e) => {
 
   playing = false;
   acting = null;
+  weatherActions = [];
   setLoading(true, "Checking the sky…");
   try {
     const wres = await fetch(`/api/weather?city=${encodeURIComponent(city)}&units=${units}`);
@@ -152,7 +166,8 @@ $("search").addEventListener("submit", async (e) => {
     show = { ...stitch(pieces, { sentenceStarts: report.sentenceStarts }), pieces };
     $("controls").hidden = false;
     setLoading(false);
-    act(actionsForWeather({ rainy: outfit.umbrella, cold: outfit.scarf, hot: outfit.bottle }), play);
+    weatherActions = actionsForWeather({ rainy: outfit.umbrella, cold: outfit.scarf, hot: outfit.bottle });
+    act(weatherActions, play);
   } catch (err) {
     console.error(err);
     showError(err.message);
@@ -160,7 +175,11 @@ $("search").addEventListener("submit", async (e) => {
   }
 });
 
-$("replay").addEventListener("click", () => { if (show && !acting) play(); });
+$("replay").addEventListener("click", () => {
+  if (!show) return;
+  stopActing();
+  play();
+});
 
 function setSpeed(rate, btn) {
   speed = rate;
