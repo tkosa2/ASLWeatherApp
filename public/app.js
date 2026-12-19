@@ -164,7 +164,8 @@ const signIn = new SignIn({
     $("city").value = city;
     $("search").requestSubmit();
   },
-  onEnded: () => {
+  onEnded: (reason) => {
+    if (reason && reason !== "stopped") showError(`Live signing stopped: ${reason}`);
     $("live").hidden = true;
     $("signBtn").setAttribute("aria-pressed", "false");
     $("signBtn").textContent = "🤟 Sign a city";

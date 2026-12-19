@@ -31,7 +31,8 @@ export class SignIn {
     this.events = events;
     events.onmessage = (e) => this._handle(JSON.parse(e.data));
     pc.onconnectionstatechange = () => {
-      if (["failed", "closed"].includes(pc.connectionState)) this.stop("connection " + pc.connectionState);
+      console.info("Sign-Speak live connection:", pc.connectionState);
+      if (pc.connectionState === "failed") this.stop("the video connection failed (a firewall or VPN may be blocking it)");
     };
 
     // The service expects an audio line before video. We send no microphone, only the camera.
@@ -50,7 +51,7 @@ export class SignIn {
       throw new Error((err.error && err.error.message) || `Live signing could not connect (${call.status}).`);
     }
     const location = call.headers.get("Location"); // may be hidden by CORS; then we just close the connection
-    this.callUrl = location ? new URL(location, session.apiBase).toString() : null;
+    this.callId = location ? location.split("/").pop() : null;
     await pc.setRemoteDescription({ type: "answer", sdp: await call.text() });
     this.onStatus("Connected. Sign a city!");
   }
@@ -77,28 +78,46 @@ export class SignIn {
         this.onFinal(ev.text || (ev.segments || []).map((s) => s.text).join(" "));
         break;
       case "session.ended":
-        this.stop(ev.reason);
+        console.info("Sign-Speak live session ended:", ev);
+        this.stop(ENDED[ev.reason] || `Sign-Speak ended the session (${ev.reason || "no reason given"})`, true);
         break;
-      case "error":
+      case "error": {
         console.warn("Sign-Speak live error", ev);
-        if (ev.fatal || (ev.error && ev.error.fatal)) this.stop("error");
+        const e = ev.error || ev;
+        const msg = [e.code, e.message].filter(Boolean).join(": ");
+        if (msg) this.onStatus(`Sign-Speak: ${msg}`);
+        if (ev.fatal || e.fatal) this.stop(`Sign-Speak error: ${msg || "unknown"}`, true);
         break;
+      }
     }
   }
 
-  async stop(reason = "stopped") {
+  // reason is shown to the person; alreadyEnded skips the hang-up when Sign-Speak ended it.
+  async stop(reason = "stopped", alreadyEnded = false) {
     const pc = this.pc;
     this.pc = null;
-    if (this.callUrl) {
-      fetch(this.callUrl, { method: "DELETE", headers: { Authorization: `Bearer ${this.secret}` } }).catch(() => {});
-      this.callUrl = null;
+    if (this.callId && !alreadyEnded) {
+      fetch("/api/realtime/hangup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callId: this.callId }),
+      }).catch(() => {});
     }
+    this.callId = null;
     if (pc) pc.close();
     if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (pc) this.onEnded(reason);
   }
 }
+
+const ENDED = {
+  hung_up: "stopped",
+  expired: "The live session timed out. Press Sign a city to start again.",
+  waiting_timeout: "Sign-Speak was too busy to start a live session. Try again in a minute.",
+  quota_exceeded: "Your Sign-Speak live quota is used up for now.",
+  worker_error: "Sign-Speak had a problem on its side. Try again.",
+};
 
 // Wait (briefly) for ICE gathering so the offer carries its candidates and no trickling is needed.
 function waitForIce(pc, timeout = 2500) {
