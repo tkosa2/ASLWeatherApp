@@ -21,6 +21,19 @@ npm start                   # http://localhost:3000
 
 Open `http://localhost:3000/?city=Denver` to jump straight to a city.
 
+## Sign a city to Bruno
+
+Press **🤟 Sign a city**, then sign or fingerspell a city (for example *WEATHER SEATTLE*) to your webcam.
+The webcam streams straight to Sign-Speak's real-time **IRIS 5** recognition over WebRTC:
+
+- **Continuous mode** shows your words on screen as they lock in, while you are still signing.
+- **Sign activity detection** starts and stops recognition by itself, so there's nothing to press between questions.
+- When you stop, Bruno looks up the city and signs the weather from his saved signs.
+
+The server only hands the browser a short-lived client secret (`POST /v1/realtime/client_secrets`);
+your secret key never leaves the server. Uses `iris.5.glance` with `iris.5.glimpse` for quick interim
+captions; set `SIGN_SPEAK_SLR_MODEL=iris.5.view` or `iris.5.gaze` for higher accuracy at more delay.
+
 ## ASL, not English
 
 Bruno signs an **ASL gloss**, not the English sentences. `lib/weather-text.js` writes the report in ASL
@@ -78,6 +91,7 @@ The Sign-Speak key only lives on the server. Never put it in `public/` or commit
 | `SIGN_SPEAK_AVATAR` | `default-female` | Signer avatar, e.g. `default-female`, `default-male`, `v2-subject-1` |
 | `SIGN_SPEAK_MODEL` | `slg.3.md` | Sign generation model |
 | `SIGN_CACHE_DIR` | `cache/signs` | Where learned signs are saved |
+| `SIGN_SPEAK_SLR_MODEL` | `iris.5.glance` | Live recognition model for "Sign a city" (`iris.5.glance`, `view` or `gaze`) |
 | `PORT` | `3000` | Port for the web server |
 
 ### About the avatar
