@@ -10,6 +10,9 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
 - Rain, snow, clouds or sun appear around Bruno to match the forecast, and he dresses for it: a scarf when it
   feels 45°F (7°C) or colder, sunglasses and a water bottle at 85°F (29°C) or hotter, and an umbrella on a pole
   behind him when it rains (so both paws stay free to sign).
+- Before he signs, Bruno acts out the weather (`public/js/actions.js`): when it's cold he holds out his scarf
+  and wraps it around his neck, when it rains he pops open an umbrella and twirls it over his head before slinging
+  it on his back, and when it's hot he drinks a glass of water and goes "ahh". Then his paws are free to sign.
 
 ## Run it
 

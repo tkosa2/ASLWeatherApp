@@ -175,10 +175,15 @@ export class BearStage {
 
   // Weather outfit: scarf when it's cold, sunglasses and a water bottle when it's hot.
   setOutfit({ scarf = false, sunglasses = false, bottle = false, umbrella = false } = {}) {
+    this.outfit = { scarf, umbrella };
     this.umbrella.visible = umbrella;
     this.scarf.visible = scarf;
     this.sunglasses.visible = sunglasses;
     this.bottle.visible = bottle;
+  }
+
+  outfitFlags() {
+    return { ...this.outfit, sunglasses: this.sunglasses.visible, bottle: this.bottle.visible };
   }
 
   _buildOutfit(head) {
@@ -198,15 +203,17 @@ export class BearStage {
     const stripe = mesh(new THREE.TorusGeometry(0.1, 0.04, 10, 36, Math.PI * 2), 0xffffff, this.scarf);
     stripe.rotation.x = Math.PI / 2;
     stripe.scale.set(1.15, 1, 0.25);
-    const tail = mesh(new THREE.BoxGeometry(0.07, 0.2, 0.025), 0xd64545, this.scarf);
+    this.scarfTail = new THREE.Group();
+    this.scarf.add(this.scarfTail);
+    const tail = mesh(new THREE.BoxGeometry(0.07, 0.2, 0.025), 0xd64545, this.scarfTail);
     tail.position.set(0.07, -0.1, 0.11);
     tail.rotation.z = 0.12;
     for (const y of [-0.06, -0.14]) {
-      const band = mesh(new THREE.BoxGeometry(0.072, 0.025, 0.027), 0xffffff, this.scarf);
+      const band = mesh(new THREE.BoxGeometry(0.072, 0.025, 0.027), 0xffffff, this.scarfTail);
       band.position.set(0.07 + 0.12 * y * -0.1, -0.1 + (y + 0.1), 0.111);
       band.rotation.z = 0.12;
     }
-    const fringe = mesh(new THREE.BoxGeometry(0.07, 0.02, 0.026), 0xb03030, this.scarf);
+    const fringe = mesh(new THREE.BoxGeometry(0.07, 0.02, 0.026), 0xb03030, this.scarfTail);
     fringe.position.set(0.058, -0.205, 0.11);
     fringe.rotation.z = 0.12;
     this.scarf.visible = false;
@@ -245,17 +252,37 @@ export class BearStage {
     // Umbrella on a pole behind Bruno's back, so both paws stay free to sign.
     this.umbrella = new THREE.Group();
     this.bear.add(this.umbrella);
+    this.canopy = new THREE.Group();
+    this.umbrella.add(this.canopy);
     const colors = [0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff, 0xf6c343, 0x4fb3ff];
     colors.forEach((c, i) => {
-      const panel = mesh(new THREE.ConeGeometry(0.34, 0.13, 8, 1, true, (i * Math.PI) / 4, Math.PI / 4), c, this.umbrella);
+      const panel = mesh(new THREE.ConeGeometry(0.34, 0.13, 8, 1, true, (i * Math.PI) / 4, Math.PI / 4), c, this.canopy);
       panel.material = new THREE.MeshToonMaterial({ color: c, gradientMap: this.grad, side: THREE.DoubleSide });
       panel.position.y = 0.065;
     });
-    const tip = mesh(new THREE.SphereGeometry(0.014, 10, 8), 0x2f2f2f, this.umbrella);
+    const tip = mesh(new THREE.SphereGeometry(0.014, 10, 8), 0x2f2f2f, this.canopy);
     tip.position.y = 0.135;
     const pole = mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.62, 10), 0x5a4636, this.umbrella);
     pole.position.y = -0.31;
+    const handle = mesh(new THREE.TorusGeometry(0.03, 0.009, 8, 16, Math.PI), 0x5a4636, this.umbrella);
+    handle.position.set(-0.03, -0.62, 0);
+    handle.rotation.z = Math.PI;
     this.umbrella.visible = false;
+
+    // A glass of water for the drinking action, held in the right paw (drawn with the paws).
+    this.cup = new THREE.Group();
+    this.bear.add(this.cup);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.044, 0.16, 24, 1, true),
+      new THREE.MeshToonMaterial({ color: 0xdff4ff, gradientMap: this.grad, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.004, 6, 24), this.mat(0xffffff));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.08;
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.008, 24), glass.material);
+    bottom.position.y = -0.076;
+    this.water = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.043, 1, 24),
+      new THREE.MeshToonMaterial({ color: 0x4fb3ff, gradientMap: this.grad, transparent: true, opacity: 0.8 }));
+    for (const m of [glass, rim, bottom, this.water]) { m.layers.set(1); this.cup.add(m); }
+    this.cup.visible = false;
   }
 
   placeSegment(mesh, a, b) {
@@ -294,16 +321,27 @@ export class BearStage {
     if (frame.headQuat) this.head.quaternion.fromArray(frame.headQuat);
     this.placeSegment(this.neck, shMid, headC);
 
-    // Outfit follows the body
-    if (this.scarf.visible) {
-      this.scarf.position.copy(shMid).lerp(headC, 0.18);
+    // Outfit follows the body. Weather actions (frame.props) can take over the scarf and umbrella.
+    const props = frame.props || {};
+    const outfit = this.outfit || {};
+    this.scarf.visible = props.scarf ? props.scarf.pop > 0.01 : !!outfit.scarf;
+    this.umbrella.visible = props.umbrella ? props.umbrella.pop > 0.01 : !!outfit.umbrella;
+    this.cup.visible = !!props.cup && props.cup.pop > 0.01;
+    const scarfSize = Math.max(0.85, shW / 0.34);
+    const neckSpot = shMid.clone().lerp(headC, 0.18);
+    if (this.scarf.visible && !props.scarf) {
+      this.scarf.position.copy(neckSpot);
       this.scarf.quaternion.copy(this.torso.quaternion);
-      this.scarf.scale.setScalar(Math.max(0.85, shW / 0.34));
+      this.scarf.scale.setScalar(scarfSize);
+      this.scarfTail.visible = true;
     }
     if (this.umbrella.visible) {
       // Canopy above the head, pole running down behind the back.
       this.umbrella.position.copy(headC).add(new THREE.Vector3(0, 0.23, -0.14));
       this.umbrella.rotation.set(-0.12, 0, 0.08);
+      this.umbrella.scale.setScalar(1);
+      this.canopy.scale.setScalar(1);
+      this.canopy.rotation.y = 0;
     }
     if (this.bottle.visible) {
       const side = new THREE.Vector3(-shW * 0.7, -torsoH * 0.18, 0.06).applyQuaternion(this.torso.quaternion);
@@ -359,6 +397,42 @@ export class BearStage {
     // Arms and paws
     this._arm(this.arms.left, pose[P.L_SH], pose[P.L_EL], pose[P.L_WR], frame.left, -1);
     this._arm(this.arms.right, pose[P.R_SH], pose[P.R_EL], pose[P.R_WR], frame.right, 1);
+
+    // Props held in the paws during weather actions
+    if (props.umbrella && this.umbrella.visible) {
+      const u = props.umbrella;
+      const held = new THREE.Object3D();
+      held.rotation.set(-0.05, 0, -0.2);
+      held.position.copy(this.arms.right.grip).add(new THREE.Vector3(0, 0.36, 0).applyEuler(held.rotation));
+      this.umbrella.position.lerp(held.position, u.hold);
+      this.umbrella.quaternion.slerp(held.quaternion, u.hold);
+      this.umbrella.scale.setScalar(u.hold > 0.99 ? u.pop : 1);
+      const open = 0.18 + 0.82 * u.open;
+      this.canopy.scale.set(open, 1 + 1.6 * (1 - u.open), open);
+      this.canopy.rotation.y = u.spin || 0;
+    }
+    if (props.scarf && this.scarf.visible) {
+      // Held stretched between both paws, then lifted and wrapped around the neck.
+      const s = props.scarf;
+      const lp = this.arms.left.grip, rp = this.arms.right.grip;
+      const span = lp.distanceTo(rp) / 2;
+      const held = lp.clone().add(rp).multiplyScalar(0.5);
+      const w = smooth((s.wrap - 0.55) / 0.45);
+      this.scarf.position.copy(held).lerp(neckSpot, w);
+      this.scarf.quaternion.copy(this.torso.quaternion);
+      const stretch = THREE.MathUtils.lerp(Math.max(span / (0.115 * scarfSize), 0.6), 1, w);
+      this.scarf.scale.set(scarfSize * stretch * s.pop, scarfSize * s.pop, scarfSize * THREE.MathUtils.lerp(0.22, 1, w) * s.pop);
+      this.scarfTail.visible = s.wrap > 0.9;
+    }
+    if (this.cup.visible) {
+      const c = props.cup;
+      this.cup.position.copy(this.arms.right.grip).addScaledVector(this.arms.right.palmNormal, 0.03).add(new THREE.Vector3(0, 0.03, 0));
+      this.cup.rotation.set(-0.45 * c.tilt, 0, -1.15 * c.tilt);
+      this.cup.scale.setScalar(c.pop);
+      const level = Math.max(0.02, 0.13 * c.level);
+      this.water.scale.y = level;
+      this.water.position.y = -0.072 + level / 2;
+    }
   }
 
   _arm(a, sh, el, wr, hand, side) {
@@ -392,6 +466,9 @@ export class BearStage {
     a.palm.position.copy(w).add(i5).add(p17).add(m9).multiplyScalar(0.25).lerp(w, 0.15);
     a.palm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, normal));
     a.palm.scale.set(Math.max(across.length() * 0.62, 0.02), Math.max(along.length() * 0.58, 0.03), 0.017);
+    // Where a held object sits: inside the curled fingers, on the palm side.
+    a.palmNormal = normal.clone().multiplyScalar(-side);
+    a.grip = i5.clone().add(m9).add(pts[13]).add(p17).multiplyScalar(0.25).addScaledVector(a.palmNormal, 0.03);
   }
 
   render(dt) {
@@ -408,6 +485,7 @@ export class BearStage {
 }
 
 function clamp01(x) { return Math.min(1, Math.max(0, x)); }
+function smooth(x) { const u = clamp01(x); return u * u * (3 - 2 * u); }
 
 // A relaxed open paw template (signer's left hand, palm toward camera, fingers up), meters.
 const HAND_TEMPLATE = [
@@ -419,13 +497,37 @@ const HAND_TEMPLATE = [
   [0.038, 0.075, 0], [0.042, 0.1, 0.008], [0.045, 0.118, 0.013], [0.047, 0.133, 0.016],
 ];
 
+function curledTemplate(curl) {
+  if (!curl) return HAND_TEMPLATE;
+  const out = HAND_TEMPLATE.map((p) => p.slice());
+  const theta = curl * 1.45; // bend per finger joint, toward the palm (+z)
+  for (const base of [5, 9, 13, 17]) {
+    let prev = out[base];
+    for (let k = 1; k <= 3; k++) {
+      const a = HAND_TEMPLATE[base + k - 1], b = HAND_TEMPLATE[base + k];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const ang = k * theta;
+      const p = [prev[0] + (b[0] - a[0]), prev[1] + len * Math.cos(ang), prev[2] + len * Math.sin(ang)];
+      out[base + k] = p;
+      prev = p;
+    }
+  }
+  // Thumb folds across the front of the curled fingers.
+  const target = [-0.012, 0.075, 0.045];
+  for (const [i, w] of [[2, 0.3], [3, 0.5], [4, 0.65]]) {
+    for (let c = 0; c < 3; c++) out[i][c] += (target[c] - out[i][c]) * w * curl;
+  }
+  return out;
+}
+
 // Used when the tracker loses a hand and for idle animation: an open paw continuing the forearm.
-export function relaxedHand(el, wr, side, palmFacing = new THREE.Vector3(0, 0, 1)) {
+// curl 0 is an open paw, 1 a fist (used to grip the umbrella, a glass or the scarf).
+export function relaxedHand(el, wr, side, palmFacing = new THREE.Vector3(0, 0, 1), curl = 0) {
   const dir = new THREE.Vector3().subVectors(wr, el).normalize();
   const n = palmFacing.clone().addScaledVector(dir, -palmFacing.dot(dir)).normalize();
   const xAxis = new THREE.Vector3().crossVectors(dir, n).normalize();
   const m = new THREE.Matrix4().makeBasis(xAxis, dir, n);
-  return HAND_TEMPLATE.map(([x, y, z]) => {
+  return curledTemplate(curl).map(([x, y, z]) => {
     const p = new THREE.Vector3(side === 1 ? -x : x, y, z).applyMatrix4(m);
     return [p.x + wr.x, p.y + wr.y, p.z + wr.z];
   });
