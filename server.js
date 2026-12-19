@@ -19,6 +19,8 @@ const SIGN_SPEAK_BASE = (process.env.SIGN_SPEAK_API_BASE || "https://api.sign-sp
 const LEGACY_SIGNER = /^(FE)?MALE$/i.test(process.env.SIGN_SPEAK_MODEL || "") ? process.env.SIGN_SPEAK_MODEL.toLowerCase() : null;
 const SIGN_MODEL = LEGACY_SIGNER || !process.env.SIGN_SPEAK_MODEL ? "slg.3.md" : process.env.SIGN_SPEAK_MODEL;
 const SIGN_AVATAR = process.env.SIGN_SPEAK_AVATAR || `default-${LEGACY_SIGNER || "female"}`;
+// Live sign recognition (IRIS 5) for "sign a city to Bruno"
+const SLR_MODEL = process.env.SIGN_SPEAK_SLR_MODEL || "iris.5.glance";
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Browser libraries served straight from node_modules
 const VENDOR = {
@@ -140,6 +142,40 @@ async function produceSign(english) {
   const file = await fetch(job.output.url); // short-lived presigned URL, no auth header
   if (!file.ok) throw httpError(502, `Could not download the signing video (${file.status}).`);
   return Buffer.from(await file.arrayBuffer());
+}
+
+// Mints a short-lived client secret for one real-time (WebRTC) recognition session.
+// The browser uses it to stream the webcam straight to Sign-Speak; the secret key never leaves the server.
+async function createRealtimeSession() {
+  if (!SIGN_SPEAK_KEY) throw httpError(500, "SIGN_SPEAK_API_KEY is not set on the server. Add it to .env.");
+  const res = await fetch(`${SIGN_SPEAK_BASE}/realtime/client_secrets`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${SIGN_SPEAK_KEY}`,
+      "Content-Type": "application/json",
+      "Sign-Speak-Beta": "slr-continuous, sign-activity-detection",
+    },
+    body: JSON.stringify({
+      session: {
+        modalities: ["slr"],
+        slr: {
+          model: SLR_MODEL,
+          interim: { model: "iris.5.glimpse", rate_hz: 4 },
+          continuous: true, // words lock in while the person is still signing
+          eagerness: "eager",
+          sign_activity_detection: { enabled: true, autotrigger: true }, // hands-free start and stop
+        },
+      },
+    }),
+  });
+  if (!res.ok) throw await signSpeakError(res);
+  const body = await res.json();
+  return {
+    clientSecret: body.client_secret.value,
+    expiresAt: body.client_secret.expires_at,
+    iceServers: body.ice_servers || [],
+    apiBase: SIGN_SPEAK_BASE,
+  };
 }
 
 function normalizePiece(text) {
@@ -300,6 +336,10 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, { ...headers, "Content-Length": size });
       return fs.createReadStream(file).pipe(res);
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/realtime/session") {
+      return sendJson(res, 200, await createRealtimeSession());
     }
 
     if (req.method === "GET" && url.pathname === "/api/library") {

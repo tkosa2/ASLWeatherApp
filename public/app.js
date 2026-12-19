@@ -1,6 +1,8 @@
 import { BearStage, idleFrame } from "./js/bear3d.js";
 import { trackVideo, frameAt, loadTracker, compactTrack, stitch } from "./js/tracker.js";
 import { learnPieces } from "./js/library.js";
+import { SignIn } from "./js/signin.js";
+import { cityFromSigns } from "./js/city-from-signs.mjs";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -140,6 +142,52 @@ $("showVideo").addEventListener("click", (e) => {
   if (pip.hidden) pip.pause();
   currentPiece = -1; // resync on the next frame
   e.currentTarget.setAttribute("aria-pressed", String(!pip.hidden));
+});
+
+// ---------- Sign a city to Bruno (IRIS 5 live recognition) ----------
+const signIn = new SignIn({
+  onStatus: (msg) => { $("liveStatus").textContent = msg; },
+  onActivity: (state) => { $("live").dataset.activity = state; },
+  onCaption: (segments) => {
+    $("liveCaption").replaceChildren(...segments.map((seg) => {
+      const span = document.createElement("span");
+      span.className = seg.status || "final";
+      span.textContent = `${seg.text} `;
+      return span;
+    }));
+  },
+  onFinal: (text) => {
+    const city = cityFromSigns(text);
+    if (!city) { $("liveStatus").textContent = `I saw "${text}". Try signing a city name.`; return; }
+    if ($("go").disabled) return; // Bruno is still getting the last report
+    $("liveStatus").textContent = `Getting the weather for ${city}…`;
+    $("city").value = city;
+    $("search").requestSubmit();
+  },
+  onEnded: () => {
+    $("live").hidden = true;
+    $("signBtn").setAttribute("aria-pressed", "false");
+    $("signBtn").textContent = "🤟 Sign a city";
+  },
+});
+
+$("signBtn").addEventListener("click", async () => {
+  if (signIn.active) return signIn.stop();
+  showError("");
+  $("live").hidden = false;
+  $("liveCaption").textContent = "";
+  $("signBtn").setAttribute("aria-pressed", "true");
+  $("signBtn").textContent = "■ Stop signing";
+  try {
+    await signIn.start($("cam"));
+  } catch (err) {
+    console.error(err);
+    showError(err.message);
+    signIn.stop();
+    $("live").hidden = true;
+    $("signBtn").setAttribute("aria-pressed", "false");
+    $("signBtn").textContent = "🤟 Sign a city";
+  }
 });
 
 // Share links like /?city=Denver

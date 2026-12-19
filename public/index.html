@@ -10,7 +10,7 @@
 <body>
   <header class="top">
     <h1>Bear ASL Weather</h1>
-    <p class="tagline">Type a city. Bear Bruno signs today's weather in ASL.</p>
+    <p class="tagline">Type or sign a city. Bear Bruno signs today's weather in ASL.</p>
   </header>
 
   <form id="search" class="search" autocomplete="off">
@@ -21,7 +21,17 @@
       <label><input type="radio" name="units" value="C" /> °C</label>
     </div>
     <button type="submit" id="go">Show me</button>
+    <button type="button" id="signBtn" class="sign-btn" aria-pressed="false">🤟 Sign a city</button>
   </form>
+
+  <section class="live" id="live" hidden aria-label="Sign a city to Bruno">
+    <video id="cam" class="cam" playsinline muted aria-label="Your camera"></video>
+    <div class="live-text">
+      <p class="live-status" id="liveStatus">Turning on the camera…</p>
+      <p class="live-caption" id="liveCaption" aria-live="polite"></p>
+      <p class="live-hint">Sign or fingerspell a city, like <b>WEATHER SEATTLE</b>. Bruno answers when you stop.</p>
+    </div>
+  </section>
 
   <main class="stage">
     <section class="bear-wrap" aria-label="Bruno the bear, the ASL weather presenter">
