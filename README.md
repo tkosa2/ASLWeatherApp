@@ -13,7 +13,7 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
 - Before he signs, Bruno acts out the weather (`public/js/actions.js`): when it's cold he holds out his scarf
   and wraps it around his neck, when it rains he pops open an umbrella and twirls it over his head before slinging
   it on his back, and when it's hot he drinks a glass of water and goes "ahh". Then his paws are free to sign. While he
-  waits for the next city, he keeps repeating them with a few seconds' rest in between.
+  waits for you or for the next city, he keeps repeating them with a few seconds' rest in between.
 
 ## Run it
 
@@ -26,6 +26,21 @@ npm start                   # http://localhost:3000
 ```
 
 Open `http://localhost:3000/?city=Denver` to jump straight to a city.
+
+## Eye contact
+
+Bruno makes eye contact before he signs, like an ASL signer would: he acts out the weather, puts his paws down and
+looks at you for about a second, then signs HELLO. He ends the same way.
+
+- **▶ Start** begins the report without a camera.
+- **👀 Start when I look** uses your webcam. Bruno starts once you have looked at him for about a second. If you look
+  away for about a second he stops and waits, then repeats the sentence you missed when you look back.
+- If the **Sign a city** camera is already on, eye contact uses it too.
+
+`public/js/gaze.mjs` estimates where your face and eyes point with MediaPipe Face Landmarker. It runs in the browser,
+and the eye contact check doesn't save or send any video. It is a good guess, not exact: glasses, low light or a camera
+far from the screen can make it less reliable. The angle limits are at the top of that file, and the timings are at the
+top of `public/app.js`.
 
 ## Sign a city to Bruno
 

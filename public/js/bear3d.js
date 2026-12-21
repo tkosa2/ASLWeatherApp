@@ -182,6 +182,14 @@ export class BearStage {
     this.bottle.visible = bottle;
   }
 
+  // Slide the sunglasses up onto his head (or back down) so his eyes show during eye contact.
+  liftSunglasses(up, dt) {
+    const step = Math.min(1, dt * 8);
+    this.shadesUp = (this.shadesUp || 0) + ((up ? 1 : 0) - (this.shadesUp || 0)) * step;
+    this.sunglasses.position.set(0, 0.075 * this.shadesUp, -0.02 * this.shadesUp);
+    this.sunglasses.rotation.x = -0.35 * this.shadesUp;
+  }
+
   outfitFlags() {
     return { ...this.outfit, sunglasses: this.sunglasses.visible, bottle: this.bottle.visible };
   }
@@ -565,6 +573,15 @@ export function idleFrame(t, wave = true) {
     headQuat: tilt.toArray(),
     face: { jaw: wave ? 0.25 : 0.05, smile: 1, browUp: wave ? 0.4 : 0, blinkL: blink, blinkR: blink },
   };
+}
+
+// Eye contact: paws at rest, facing the viewer with slightly raised brows and a small smile.
+export function attentiveFrame(t) {
+  const frame = idleFrame(t, false);
+  // The camera sits a little below his face, so he tips his head down to meet the viewer's eyes.
+  frame.headQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, 0)).toArray();
+  frame.face = { ...frame.face, jaw: 0, smile: 0.5, browUp: 0.4 };
+  return frame;
 }
 
 // Game-style weather around Bruno: falling rain or snow, or a soft sun glow.
