@@ -28,7 +28,7 @@ const ACTIONS = {
     { t: 0.5, props: { cup: { pop: 1 } }, face: { browUp: 0.5 } },
     { t: 1.3, rw: [-0.14, 0.36, 0.24], re: [-0.26, 0.3, 0.12], face: { browUp: 0, pucker: 0.6 } },
     { t: 1.6, rw: [-0.14, 0.4, 0.23] },
-    { t: 2.9, rw: [-0.15, 0.46, 0.2], head: [-0.55, 0, 0], face: { blink: 1, puff: 0.4 }, props: { cup: { tilt: 1, level: 0.15 } } },
+    { t: 2.9, rw: [-0.14, 0.5, 0.2], head: [-0.4, 0, 0], face: { blink: 1, puff: 0.4 }, props: { cup: { tilt: 1, level: 0.15 } } },
     { t: 3.4, rw: [-0.16, 0.3, 0.22], head: [0, 0, 0], face: { blink: 0, puff: 0, pucker: 0, jaw: 0.6, smile: 1, squint: 0.7 }, props: { cup: { tilt: 0 } } },
     { t: 3.9, face: { jaw: 0.05, squint: 0 }, props: { cup: { pop: 1 } } },
     { t: 4.3, ...REST_R, curlR: 0, props: { cup: { pop: 0 } } },
@@ -74,6 +74,7 @@ export function actionFrame(kind, t) {
   frame.headQuat = look.multiply(idleTilt).toArray();
   const blink = Math.max(k.face.blink, frame.face.blinkL);
   frame.face = { ...k.face, blinkL: blink, blinkR: blink };
+  frame.source = kind;
   frame.props = k.props;
   return frame;
 }

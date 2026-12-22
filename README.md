@@ -7,6 +7,9 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
 - **Bruno signs it himself.** The app tracks the Sign-Speak signer's body, both hands (21 points each)
   and face with [MediaPipe Holistic](https://ai.google.dev/edge/mediapipe), then replays that motion on a
   3D cartoon bear built with [three.js](https://threejs.org/), with five-finger paws, eyebrows and mouth.
+- Bruno is drawn like an animated-film character: soft fur (`public/js/fur.js`), one smooth skin over each arm
+  and paw (`public/js/paws.js`), big eyes that stay on the viewer, and film-style light and shadow. His palms are
+  lighter than the backs of his paws so palm direction is easy to read. On slower computers he draws less fur, then fewer pixels.
 - Rain, snow, clouds or sun appear around Bruno to match the forecast, and he dresses for it: a scarf when it
   feels 45°F (7°C) or colder, sunglasses and a water bottle at 85°F (29°C) or hotter, and an umbrella on a pole
   behind him when it rains (so both paws stay free to sign).
