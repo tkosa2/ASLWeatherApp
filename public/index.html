@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Bear ASL Weather</title>
+  <title>ASL Weather</title>
   <link rel="stylesheet" href="/styles.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>" />
 </head>
 <body>
   <header class="top">
-    <h1>Bear ASL Weather</h1>
-    <p class="tagline">Type or sign a city. Bear Bruno signs today's weather in ASL.</p>
+    <h1>ASL Weather</h1>
+    <p class="tagline">Type or sign a city. <span data-signer>Bruno</span> signs today's weather in ASL.</p>
   </header>
 
   <form id="search" class="search" autocomplete="off">
@@ -24,17 +24,20 @@
     <button type="button" id="signBtn" class="sign-btn" aria-pressed="false">🤟 Sign a city</button>
   </form>
 
-  <section class="live" id="live" hidden aria-label="Sign a city to Bruno">
+  <section class="live" id="live" hidden aria-label="Sign a city">
     <video id="cam" class="cam" playsinline muted aria-label="Your camera"></video>
     <div class="live-text">
       <p class="live-status" id="liveStatus">Turning on the camera…</p>
       <p class="live-caption" id="liveCaption" aria-live="polite"></p>
-      <p class="live-hint">Sign or fingerspell a city, like <b>WEATHER SEATTLE</b>. Bruno answers when you stop.</p>
+      <p class="live-hint">Sign or fingerspell a city, like <b>WEATHER SEATTLE</b>. <span data-signer>Bruno</span> answers when you stop.</p>
     </div>
   </section>
 
   <main class="stage">
-    <section class="bear-wrap" aria-label="Bruno the bear, the ASL weather presenter">
+    <section class="bear-wrap" aria-label="ASL weather presenter">
+      <fieldset class="characters" id="characters">
+        <legend>Who should sign?</legend>
+      </fieldset>
       <div class="bear-stage" id="stage">
         <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
         <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
@@ -60,7 +63,7 @@
         <button type="button" id="gazeBtn" aria-pressed="false">👀 Eye contact: off</button>
         <button type="button" id="showVideo" aria-pressed="false">Show original signer</button>
       </div>
-      <p class="gaze-note">With eye contact on, Bruno starts when you look at him and waits when you look away. The eye contact check runs on this computer and doesn't save or send video.</p>
+      <p class="gaze-note">With eye contact on, <span data-signer>Bruno</span> starts when you look and waits when you look away. The eye contact check runs on this computer and doesn't save or send video.</p>
     </section>
 
     <section class="card" id="card" hidden aria-live="polite">
@@ -76,7 +79,7 @@
         <div><dt>Wind</dt><dd id="wind"></dd></div>
       </dl>
       <div class="gloss-box">
-        <h3>What Bruno signs (ASL gloss)</h3>
+        <h3>What <span data-signer>Bruno</span> signs (ASL gloss)</h3>
         <p id="gloss" class="gloss"></p>
       </div>
       <details class="script">
@@ -89,9 +92,9 @@
   <p class="error" id="error" role="alert" hidden></p>
 
   <footer>
-    <a href="/learn.html">Teach Bruno common signs</a> ·
+    <a href="/learn.html">Teach common signs</a> ·
     Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto Bruno with <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
+    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto the characters with <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
   </footer>
 
   <script type="importmap">

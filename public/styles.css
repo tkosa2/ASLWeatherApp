@@ -93,6 +93,21 @@ button:focus-visible, input:focus-visible { outline: 3px solid #2b6cb0; outline-
   max-width: 1000px;
 }
 
+/* ---------- Character picker ---------- */
+.characters { display: flex; gap: 10px; border: 0; margin: 0 0 12px; padding: 0; justify-content: center; }
+.characters legend { width: 100%; text-align: center; font-weight: 800; margin-bottom: 6px; padding: 0; }
+.characters label {
+  position: relative; display: flex; flex-direction: column; align-items: center; width: 92px; padding: 8px 4px; cursor: pointer;
+  background: var(--card); border: 3px solid transparent; border-radius: 18px; font-weight: 800; line-height: 1.2;
+}
+.characters input { position: absolute; opacity: 0; }
+.characters img { border-radius: 50%; background: #bfe0ff; }
+.characters small { font-weight: 600; opacity: .75; }
+.characters label:hover { border-color: var(--fur-light); }
+.characters label:has(input:checked) { border-color: var(--accent); }
+.characters label:has(input:focus-visible) { outline: 3px solid #2b6cb0; outline-offset: 2px; }
+@media (max-width: 420px) { .characters { gap: 6px; } .characters label { width: 21vw; } }
+
 /* ---------- Bear stage ---------- */
 .bear-wrap { display: flex; flex-direction: column; align-items: center; }
 .bear-stage {

@@ -1,4 +1,5 @@
-// Bruno, a 3D cartoon bear puppet driven by body, hand and face tracking.
+// Bruno and friends: 3D cartoon puppets driven by body, hand and face tracking.
+// They share one rig. characters.js says how each one looks.
 //
 // The rig is "landmark driven": every joint of the arms and every finger joint is placed
 // directly at a tracked 3D point, and one smooth furry skin is stretched over them (paws.js). That keeps
@@ -10,28 +11,21 @@
 // "left"/"right" are the signer's own hands.
 
 import * as THREE from "three";
-import { furMaterial, furMesh, groom, smoothMaterial } from "./fur.js";
+import { CASTER, furMaterial, furMesh, groom, smoothMaterial } from "./fur.js";
 import { FurryArm } from "./paws.js";
+import { characterById } from "./characters.js";
 
-const FUR = new THREE.Color(0xb0713f);
-const FUR_DARK = new THREE.Color(0x87502b);
-const CREAM = new THREE.Color(0xf0d6b0);
-const PALM = new THREE.Color(0xe3b98c);
-const PAD = new THREE.Color(0xe88f84);
-const BLUSH = new THREE.Color(0xf0705a);
-const BROW = new THREE.Color(0x3a1d0f);
 const INK = 0x2a1710;
 
 // MediaPipe pose indices we use
 export const P = { NOSE: 0, L_EAR: 7, R_EAR: 8, L_SH: 11, R_SH: 12, L_EL: 13, R_EL: 14, L_WR: 15, R_WR: 16, L_HIP: 23, R_HIP: 24 };
 
 const GROUND = -0.2; // height of the grass Bruno sits on
-const EYE = { x: 0.06, y: 0.03, z: 0.112, r: 0.037 };
-const MUZZLE = { y: -0.052, z: 0.118, rx: 0.082, ry: 0.058, rz: 0.075 };
 
 export class BearStage {
-  constructor(canvas) {
+  constructor(canvas, character = "bear") {
     this.canvas = canvas;
+    this.look = characterById(character);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -84,10 +78,31 @@ export class BearStage {
     return m;
   }
 
+  // Swap who is signing. Outfit, weather and pose carry over.
+  setCharacter(id) {
+    const look = characterById(id);
+    if (look === this.look) return;
+    this.look = look;
+    const old = this.bear, outfit = this.outfitFlags();
+    this.scene.remove(old);
+    this.furs = [];
+    this.follow = null;
+    this._buildBear();
+    this.setOutfit(outfit);
+    if (this.shells) this._setShells(this.shells);
+    if (this.lastFrame) this.apply(this.lastFrame);
+    old.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
+      if (o.material && o.material !== CASTER) o.material.dispose();
+    });
+  }
+
   _buildBear() {
     this.bear = new THREE.Group();
     this.scene.add(this.bear);
     this._buildBody();
+    this._buildTail();
 
     // Head group, rotated by head tracking
     this.head = new THREE.Group();
@@ -96,9 +111,10 @@ export class BearStage {
     this._buildHead(this.head);
     this._buildOutfit(this.head);
 
+    const C = this.look.colors;
     this.arms = {};
     for (const [name, side] of [["left", -1], ["right", 1]]) {
-      const arm = new FurryArm(side, { fur: FUR, furDark: FUR_DARK, palm: PALM, pad: PAD });
+      const arm = new FurryArm(side, { fur: C.fur, furDark: C.dark, palm: C.palm, pad: C.pad, furLength: this.look.furLength });
       this.furs.push(arm.mesh);
       this.bear.add(arm.mesh);
       this.arms[name] = arm;
@@ -106,18 +122,21 @@ export class BearStage {
   }
 
   _buildBody() {
+    const look = this.look, C = look.colors, L = look.furLength;
     // A pear-shaped body, made around the hips for shoulders 0.5 m above them.
     const profile = [[0.001, -0.2], [0.1, -0.197], [0.185, -0.165], [0.238, -0.1], [0.258, -0.01], [0.25, 0.09], [0.224, 0.19],
       [0.192, 0.29], [0.163, 0.38], [0.135, 0.45], [0.1, 0.51], [0.05, 0.55], [0.001, 0.56]];
     const curve = new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y)));
     const geo = new THREE.LatheGeometry(curve.getPoints(44).map((p) => new THREE.Vector2(Math.max(p.x, 0.001), p.y)), 56, Math.PI);
-    geo.scale(1, 1, 0.82);
+    geo.scale(look.body, 1, 0.82 * look.body);
     geo.computeVertexNormals();
     const c = new THREE.Color();
     this.torso = this.fur(groom(geo, (x, y, z) => {
-      const d = Math.hypot(x / 0.165, (y - 0.1) / 0.23);
+      const d = Math.hypot(x / (0.165 * look.body), (y - 0.1) / 0.23);
       const belly = z > 0 ? 1 - smooth((d - 0.8) / 0.3) : 0;
-      return { color: c.copy(FUR).lerp(FUR_DARK, 0.35 * smooth((0.1 - y) * 4)).lerp(CREAM, belly), len: 0.017 - 0.004 * belly };
+      c.copy(C.fur).lerp(C.dark, 0.35 * smooth((0.1 - y) * 4));
+      look.paintBody?.(c, { x, y, z });
+      return { color: c.lerp(C.cream, belly), len: (0.017 - 0.004 * belly) * L };
     }), this.bear);
 
     // Sitting, with the soles of both feet toward the viewer.
@@ -126,7 +145,7 @@ export class BearStage {
     for (const s of [-1, 1]) {
       const leg = new THREE.SphereGeometry(1, 30, 22);
       leg.scale(0.085, 0.078, 0.14);
-      groom(leg, () => ({ color: c.copy(FUR).lerp(FUR_DARK, 0.3), len: 0.015 }));
+      groom(leg, () => ({ color: c.copy(C.fur).lerp(C.dark, 0.3), len: 0.015 * L }));
       const thigh = this.fur(leg, this.legs);
       thigh.position.set(s * 0.195, -0.125, 0.09);
       thigh.rotation.y = s * 0.45;
@@ -140,37 +159,41 @@ export class BearStage {
           toes = Math.max(toes, 1 - smooth((Math.hypot(x - tx, y - ty) - 0.0105) / 0.005));
         }
         const pink = front * Math.max(pad, toes);
-        return { color: c.copy(FUR).lerp(FUR_DARK, 0.3).lerp(PAD, pink), len: 0.012 - 0.0095 * pink };
+        return { color: c.copy(C.fur).lerp(C.dark, 0.3).lerp(C.pad, pink), len: (0.012 - 0.0095 * pink) * L };
       });
       const foot = this.fur(sole, this.legs);
       foot.position.set(s * 0.26, -0.115, 0.21);
+      foot.scale.setScalar(look.foot);
       foot.rotation.set(-0.18, s * 0.3, -s * 0.22);
     }
   }
 
   _buildHead(h) {
+    const look = this.look, C = look.colors, L = look.furLength, EYE = look.eye, MUZZLE = look.muzzle;
     const c = new THREE.Color();
     // Skull: a soft egg with full cheeks. The fur gets short around the eyes and mouth so they stay clear.
     const skull = new THREE.SphereGeometry(1, 72, 54);
-    const pos = skull.attributes.position;
+    const K = look.skull, pos = skull.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
-      const full = 1 + 0.1 * smooth((0.35 - y) / 0.7) - 0.05 * smooth((y - 0.3) / 0.7);
-      pos.setXYZ(i, pos.getX(i) * 0.168 * full, y * 0.152, pos.getZ(i) * 0.148);
+      const full = 1 + K.cheeks * smooth((0.35 - y) / 0.7) - 0.05 * smooth((y - 0.3) / 0.7);
+      pos.setXYZ(i, pos.getX(i) * K.w * full, y * K.h, pos.getZ(i) * K.d);
     }
     skull.computeVertexNormals();
     this.skull = this.fur(groom(skull, (x, y, z) => {
       const ax = Math.abs(x), front = smooth(z / 0.05);
       const eye = Math.hypot(ax - EYE.x, y - EYE.y);
-      const mask = front * (1 - smooth((Math.hypot(x / 0.1, (y + 0.05) / 0.072) - 0.8) / 0.35));
+      const mask = front * (1 - smooth((Math.hypot(x / look.mask.w, (y - MUZZLE.y - 0.002) / look.mask.h) - 0.8) / 0.35));
       const cheek = front * (1 - smooth((Math.hypot(ax - 0.118, y + 0.035) - 0.012) / 0.034));
-      c.copy(FUR).lerp(FUR_DARK, 0.3 * smooth((y - 0.06) * 12));
-      c.lerp(CREAM, mask).lerp(BLUSH, 0.42 * cheek);
-      const clear = front * Math.max(1 - smooth((eye - 0.036) / 0.026), 0.6 * mask);
-      return { color: c, len: 0.018 * (1 - 0.88 * clear), cheek: 0.03 * cheek };
+      c.copy(C.fur).lerp(C.dark, 0.3 * smooth((y - 0.06) * 12));
+      look.paintHead?.(c, { x, y, z, ax });
+      c.lerp(C.cream, mask).lerp(C.blush, 0.42 * cheek);
+      const clear = front * Math.max(1 - smooth((eye - EYE.r) / 0.026), 0.6 * mask);
+      return { color: c, len: 0.018 * L * (1 - 0.88 * clear), cheek: 0.03 * cheek };
     }), h, { cheek: true });
 
     // Ears: furry cups that lag a little behind the head.
+    const E = look.ear;
     this.ears = [];
     for (const s of [-1, 1]) {
       const g = new THREE.SphereGeometry(1, 34, 26);
@@ -178,17 +201,17 @@ export class BearStage {
       for (let i = 0; i < ep.count; i++) {
         const x = ep.getX(i), y = ep.getY(i), z = ep.getZ(i);
         const cup = z > 0 ? 1 - 0.95 * (1 - smooth((Math.hypot(x, y) - 0.35) / 0.55)) : 1;
-        ep.setXYZ(i, x * 0.056, y * 0.056, z * 0.03 * cup);
+        ep.setXYZ(i, x * E.w * (1 - E.point * smooth((y + 0.2) / 1.3)), y * E.h, z * 0.03 * cup);
       }
-      g.translate(0, 0.036, 0);
+      g.translate(0, E.h * 0.64, 0);
       g.computeVertexNormals();
       groom(g, (x, y, z) => {
-        const inner = z > 0 ? 1 - smooth((Math.hypot(x, y - 0.036) - 0.03) / 0.012) : 0;
-        return { color: c.copy(FUR).lerp(FUR_DARK, 0.3).lerp(PAD, inner), len: 0.013 - 0.007 * inner };
+        const inner = z > 0 ? 1 - smooth((Math.hypot(x / (E.w * (1 - E.point * smooth((y / E.h - 0.44) / 1.3))), y / E.h - 0.64) - 0.54) / 0.21) : 0;
+        return { color: c.copy(C.fur).lerp(C.dark, 0.3).lerp(C.pad, inner), len: (0.013 - 0.007 * inner) * L };
       });
       const ear = new THREE.Group();
-      ear.position.set(s * 0.108, 0.102, -0.012);
-      ear.rotation.set(0, s * 0.25, -s * 0.62);
+      ear.position.set(s * E.x, E.y, -0.012);
+      ear.rotation.set(0, s * 0.25, -s * E.tilt);
       ear.userData.z = ear.rotation.z;
       this.fur(g, ear);
       h.add(ear);
@@ -198,7 +221,7 @@ export class BearStage {
     // Muzzle and nose
     const mz = new THREE.SphereGeometry(1, 48, 36);
     mz.scale(MUZZLE.rx, MUZZLE.ry, MUZZLE.rz);
-    groom(mz, (x, y, z) => ({ color: c.copy(CREAM), len: 0.0055 * (1 - 0.6 * smooth(z / 0.05)) }));
+    groom(mz, (x, y, z) => ({ color: c.copy(C.cream), len: 0.0055 * (1 - 0.6 * smooth(z / 0.05)) }));
     this.muzzle = this.fur(mz, h);
     this.muzzle.position.set(0, MUZZLE.y, MUZZLE.z);
 
@@ -206,11 +229,11 @@ export class BearStage {
     const np = ng.attributes.position;
     for (let i = 0; i < np.count; i++) { // a rounded triangle, wide on top
       const y = np.getY(i);
-      np.setXYZ(i, np.getX(i) * 0.031 * (0.82 + 0.24 * y), y * 0.0205, np.getZ(i) * 0.02);
+      np.setXYZ(i, np.getX(i) * 0.031 * (0.82 + 0.24 * y) * look.nose, y * 0.0205 * look.nose, np.getZ(i) * 0.02);
     }
     ng.computeVertexNormals();
-    this.nose = this.smooth(ng, { color: INK, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }, h);
-    this.nose.position.set(0, MUZZLE.y + 0.034, MUZZLE.z + 0.066);
+    this.nose = this.smooth(ng, { color: C.nose, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 }, h);
+    this.nose.position.set(0, MUZZLE.y + MUZZLE.ry * 0.59, MUZZLE.z + MUZZLE.rz * 0.88);
 
     // Mouth: patches wrapped onto the muzzle, reshaped every frame.
     this.mouth = {
@@ -236,11 +259,11 @@ export class BearStage {
       const wet = { roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 };
       const r = EYE.r;
       this.smooth(new THREE.SphereGeometry(r, 40, 30), { color: 0xfffdf8, ...wet }, ball, { rim: 0 });
-      this.smooth(cap(r * 1.006, 45), { color: 0x35180b, ...wet }, ball, { rim: 0 });
+      this.smooth(cap(r * 1.006, 45), { color: C.irisEdge, ...wet }, ball, { rim: 0 });
       const iris = cap(r * 1.012, 40);
       const ip = iris.attributes.position, ic = new Float32Array(ip.count * 3);
       for (let i = 0; i < ip.count; i++) { // lighter toward the bottom, as if light passes through
-        c.set(0x5a2a10).lerp(new THREE.Color(0xd98a3a), smooth(0.45 - ip.getY(i) / (r * 1.1))).toArray(ic, i * 3);
+        c.copy(C.irisTop).lerp(C.irisBottom, smooth(0.45 - ip.getY(i) / (r * 1.1))).toArray(ic, i * 3);
       }
       iris.setAttribute("color", new THREE.BufferAttribute(ic, 3));
       this.smooth(iris, { vertexColors: true, ...wet }, ball, { rim: 0 });
@@ -257,7 +280,7 @@ export class BearStage {
         const g = new THREE.Group();
         const shell = new THREE.SphereGeometry(r * (upper ? 1.09 : 1.07), 40, 16, 0, Math.PI * 2, 0, Math.PI / 2);
         if (!upper) shell.rotateX(Math.PI);
-        this.smooth(shell, { color: upper ? 0xa9672f : 0xc98a50, roughness: 0.9, side: THREE.DoubleSide }, g, { rim: 0.2 }).receiveShadow = false;
+        this.smooth(shell, { color: upper ? C.lidUpper : C.lidLower, roughness: 0.9, side: THREE.DoubleSide }, g, { rim: 0.2 }).receiveShadow = false;
         if (upper) { // lash line
           const lash = this.smooth(new THREE.TorusGeometry(r * 1.09, 0.0028, 8, 48), { color: INK }, g, { rim: 0 });
           lash.rotation.x = Math.PI / 2;
@@ -275,10 +298,110 @@ export class BearStage {
         bp.setXYZ(i, x * 0.036, bp.getY(i) * 0.008 * (1 - 0.35 * x * s) - 0.008 * x * x, bp.getZ(i) * 0.008);
       }
       bg.computeVertexNormals();
-      groom(bg, () => ({ color: BROW, len: 0.004 }));
+      groom(bg, () => ({ color: C.brow, len: 0.004 }));
       const brow = this.fur(bg, h, { comb: [s * 0.8, 0.2, 0] });
       brow.userData.side = s;
       this.brows.push(brow);
+    }
+    this._buildTeeth(h);
+    this._buildTuft(h);
+  }
+
+  // Teeth that always show: a beaver's or chipmunk's front teeth, or a gremlin's little fangs.
+  _buildTeeth(h) {
+    this.bite = null;
+    if (!this.look.teeth) return;
+    const buck = this.look.teeth === "buck", big = this.look.muzzle.rx / 0.082;
+    this.bite = new THREE.Group();
+    h.add(this.bite);
+    for (const s of [-1, 1]) {
+      const g = buck ? new THREE.BoxGeometry(0.0125 * big, 0.019 * big, 0.006, 6, 8, 3) : new THREE.ConeGeometry(0.0058, 0.017, 16);
+      if (buck) { // round the corners
+        const p = g.attributes.position, hw = 0.00625 * big, hh = 0.0095 * big;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i) / hw, y = p.getY(i) / hh;
+          p.setXYZ(i, x * hw * (1 - 0.16 * y ** 4), y * hh * (1 - 0.12 * x ** 4), p.getZ(i) * (1 - 0.35 * x * x));
+        }
+        g.computeVertexNormals();
+      } else g.rotateX(Math.PI);
+      const tooth = this.smooth(g, { color: 0xfffaf0, roughness: 0.25, clearcoat: 0.6 }, this.bite, { rim: 0 });
+      tooth.userData.side = s;
+    }
+  }
+
+  // A tuft of long hair on top of the head.
+  _buildTuft(h) {
+    const T = this.look.tuft;
+    if (!T) return;
+    const g = new THREE.SphereGeometry(1, 28, 20);
+    g.scale(T.width, 0.02, 0.062);
+    groom(g, (x, y) => ({ color: T.color, len: T.length * smooth((y + 0.012) / 0.03) }));
+    const tuft = this.fur(g, h, { comb: [0, 0.35, -0.5], density: 0.8 });
+    tuft.position.set(0, this.look.skull.h - 0.01, 0.0);
+    tuft.rotation.x = -0.05;
+  }
+
+  // Tails sit behind the body, to the side, so they never get in the way of the paws.
+  _buildTail() {
+    this.tail = null;
+    const { tail: kind, colors: C, furLength: L } = this.look;
+    if (!kind) return;
+    const c = new THREE.Color();
+    this.tail = new THREE.Group();
+    this.tail.position.set(0.12, -0.12, -0.24);
+    this.bear.add(this.tail);
+    if (kind === "paddle") {
+      const g = new THREE.SphereGeometry(1, 90, 70);
+      g.scale(0.098, 0.18, 0.02);
+      g.translate(0, 0.17, 0);
+      const leather = new THREE.Color(0x4a332c), groove = new THREE.Color(0x2c1c18);
+      groom(g, (x, y) => { // crossed grooves, like a real beaver's tail
+        const line = Math.max(Math.abs(Math.sin((x + y) * 105)), Math.abs(Math.sin((x - y) * 105)));
+        return { color: c.copy(leather).lerp(groove, smooth((line - 0.88) / 0.1)), len: 0.0012 };
+      });
+      const paddle = this.fur(g, this.tail);
+      paddle.position.set(0.1, 0.02, 0);
+      paddle.rotation.set(0, -0.15, -0.62);
+      return;
+    }
+    const plume = kind === "plume";
+    const points = plume ? [[0, 0, 0], [0.17, 0.02, 0], [0.27, 0.15, 0], [0.27, 0.32, 0], [0.33, 0.43, 0]]
+      : [[0, 0, 0], [0.16, -0.02, 0], [0.25, 0.06, 0], [0.24, 0.17, 0], [0.3, 0.25, 0]];
+    const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    const rings = 44, sides = 24;
+    const g = new THREE.TubeGeometry(path, rings, 1, sides);
+    const pos = g.attributes.position, center = new THREE.Vector3(), v = new THREE.Vector3();
+    const across = [];
+    for (let i = 0; i <= rings; i++) {
+      const u = i / rings, end = Math.sqrt(Math.max(0.0004, 1 - Math.max(0, (u - 0.86) / 0.14) ** 2));
+      const radius = (plume ? 0.026 + 0.042 * smooth(u * 1.8) : 0.017 - 0.006 * u) * end;
+      path.getPointAt(u, center);
+      const T = path.getTangentAt(u), N = new THREE.Vector3(-T.y, T.x, 0);
+      for (let j = 0; j <= sides; j++) {
+        const k = i * (sides + 1) + j;
+        v.fromBufferAttribute(pos, k).sub(center);
+        across[k] = v.dot(N);
+        pos.setXYZ(k, center.x + v.x * radius, center.y + v.y * radius, v.z * radius);
+      }
+    }
+    g.computeVertexNormals();
+    groom(g, (x, y, z, k) => {
+      const u = Math.floor(k / (sides + 1)) / rings;
+      c.copy(C.fur).lerp(C.dark, plume ? 0 : 0.4);
+      if (plume) {
+        const a = Math.abs(across[k]);
+        c.lerp(TAIL_DARK, 0.8 * smooth((a - 0.4) / 0.12) * (1 - smooth((a - 0.68) / 0.1))).lerp(C.cream, smooth((a - 0.74) / 0.12));
+      }
+      return { color: c, len: plume ? 0.012 + 0.018 * smooth(u * 2) : 0.006 };
+    });
+    this.fur(g, this.tail, { density: plume ? 0.85 : 1 });
+    if (!plume) { // a tuft at the tip that matches the hair
+      const tip = new THREE.SphereGeometry(1, 26, 20);
+      tip.scale(0.026, 0.036, 0.026);
+      groom(tip, () => ({ color: this.look.tuft.color, len: 0.026 }));
+      const ball = this.fur(tip, this.tail, { comb: [0.2, 0.5, 0], density: 0.8 });
+      ball.position.set(0.31, 0.27, 0);
+      ball.rotation.z = -0.6;
     }
   }
 
@@ -294,6 +417,7 @@ export class BearStage {
 
   // point(u, v) returns [x, y] on the front of the face for u in -1..1 (side to side) and v in 0..1 (top to bottom).
   _shape(mesh, point) {
+    const MUZZLE = this.look.muzzle;
     const pos = mesh.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const u = ((i % 29) / 28) * 2 - 1, v = Math.floor(i / 29) / 6;
@@ -534,6 +658,7 @@ export class BearStage {
   }
 
   _face(f) {
+    const MUZZLE = this.look.muzzle, EYE = this.look.eye;
     // Face expression, exaggerated a little like a cartoon so it reads clearly at a distance.
     const jaw = clamp01((f.jaw || 0) * 1.3);
     const smile = clamp01((f.smile || 0) * 1.4);
@@ -549,7 +674,7 @@ export class BearStage {
     this.skull.material.userData.uniforms.uPuff.value = puff + 0.22 * smile;
 
     // Mouth. The corners lift for a smile and drop for a frown.
-    const w = 0.04 * (1 + 0.32 * smile - 0.55 * pucker + 0.1 * puff);
+    const w = 0.488 * MUZZLE.rx * (1 + 0.32 * smile - 0.55 * pucker + 0.1 * puff);
     const open = smooth((jaw - 0.06) / 0.12) * (0.006 + 0.046 * jaw) * (1 - 0.25 * pucker);
     const top = MUZZLE.y - 0.012 - 0.003 * jaw;
     const bend = 0.019 * smile - 0.02 * frown;
@@ -571,9 +696,21 @@ export class BearStage {
       });
       this._shape(m.lower, (u, k) => [u * w, lower(u) + (0.5 - k) * 0.003]);
     }
+    if (this.bite) {
+      const buck = this.look.teeth === "buck";
+      m.teeth.visible = isOpen && !buck;
+      for (const t of this.bite.children) {
+        const u = buck ? (0.0066 * MUZZLE.rx) / 0.082 / w : 0.62, x = u * w * t.userData.side;
+        const size = buck ? 0.0085 * (MUZZLE.rx / 0.082) : 0.0075;
+        const y = upper(u) - size, sx = this.muzzle.scale;
+        const d = (x / (MUZZLE.rx * sx.x)) ** 2 + ((y - this.muzzle.position.y) / (MUZZLE.ry * sx.y)) ** 2;
+        t.position.set(x, y, MUZZLE.z + MUZZLE.rz * Math.sqrt(Math.max(0.12, 1 - d)) + 0.0075);
+        t.rotation.x = 0.25;
+      }
+    }
     const thick = (u) => 0.0042 * (1 - 0.5 * u * u);
     this._shape(m.line, (u, k) => [u * w * 1.04, upper(u) + (0.5 - k) * thick(u)]);
-    const noseY = MUZZLE.y + 0.018;
+    const noseY = MUZZLE.y + 0.31 * MUZZLE.ry;
     this._shape(m.split, (u, k) => [u * 0.0017, THREE.MathUtils.lerp(noseY, upper(0), k)]);
 
     // Eyes. Smiling lifts the lower lids, raised brows open the eyes wide.
@@ -590,7 +727,7 @@ export class BearStage {
     const lift = 0.03 * browUp - 0.019 * browDown;
     for (const b of this.brows) {
       const s = b.userData.side;
-      b.position.set(s * (0.062 - 0.008 * browDown), 0.092 + lift, 0.119 - 0.45 * lift);
+      b.position.set(s * (EYE.x + 0.002 - 0.008 * browDown), EYE.y + EYE.r + 0.025 + lift, EYE.z + 0.007 - 0.45 * lift);
       // Furrow: inner ends down. Raise: inner ends up a little.
       b.rotation.set(-0.45, s * 0.35, s * (0.5 * browDown - 0.24 * browUp - 0.06));
     }
@@ -624,6 +761,10 @@ export class BearStage {
       ear.rotation.z = ear.userData.z + swing;
       ear.rotation.x = nod;
     }
+    if (this.tail) {
+      this.sway = (this.sway || 0) + h;
+      this.tail.rotation.z = 0.05 * Math.sin(this.sway * 1.7) + swing * 0.3;
+    }
     const look = this.camera.position.clone().sub(this.head.position).applyQuaternion(this.head.quaternion.clone().invert());
     const yaw = THREE.MathUtils.clamp(Math.atan2(look.x, look.z), -0.42, 0.42);
     const pitch = THREE.MathUtils.clamp(-Math.atan2(look.y, Math.hypot(look.x, look.z)), -0.3, 0.3);
@@ -644,7 +785,11 @@ export class BearStage {
       this.resize();
       return;
     }
-    const shells = this.level === 1 ? 10 : 6;
+    this._setShells(this.level === 1 ? 10 : 6);
+  }
+
+  _setShells(shells) {
+    this.shells = shells;
     for (const m of this.furs) {
       m.count = shells;
       m.material.userData.uniforms.uShells.value = shells;
@@ -660,6 +805,7 @@ export class BearStage {
   }
 }
 
+const TAIL_DARK = new THREE.Color(0x3d2013);
 const GLIDE = 0.3; // seconds
 const SCARF_R = 0.135;
 
