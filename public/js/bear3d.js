@@ -958,6 +958,39 @@ export function idleFrame(t, wave = true) {
 }
 
 // Eye contact: paws at rest, facing the viewer with slightly raised brows and a small smile.
+// Arms folded across his chest, waiting for an answer. The right forearm lies over the left one.
+export function foldedFrame(t) {
+  const frame = idleFrame(t, false);
+  const rise = Math.sin(t * 2) * 0.006; // the arms ride on his breathing
+  const v = (x, y, z) => new THREE.Vector3(x, y + rise, z);
+  const re = v(-0.25, 0.23, 0.1), rw = v(0.07, 0.285, 0.235);
+  const le = v(0.25, 0.23, 0.1), lw = v(-0.07, 0.235, 0.17);
+  frame.pose[P.R_EL] = re.toArray();
+  frame.pose[P.R_WR] = rw.toArray();
+  frame.pose[P.L_EL] = le.toArray();
+  frame.pose[P.L_WR] = lw.toArray();
+  const inward = new THREE.Vector3(0, 0, -1);
+  frame.right = relaxedHand(re, rw, 1, inward, 0.25);
+  frame.left = relaxedHand(le, lw, -1, inward, 0.25);
+  // Eyes on the viewer, with a slow curious tilt of the head.
+  frame.headQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, 0, Math.sin(t * 0.7) * 0.08)).toArray();
+  frame.face = { ...frame.face, jaw: 0, smile: 0.7, browUp: 0.3 };
+  frame.source = "folded";
+  return frame;
+}
+
+// The face and head of an ASL yes/no question: eyebrows up, head forward. amount goes from 0 to 1.
+export function asQuestion(frame, amount = 1) {
+  const lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14 * amount, 0, 0));
+  const head = new THREE.Quaternion().fromArray(frame.headQuat || [0, 0, 0, 1]);
+  const face = frame.face || {};
+  return {
+    ...frame,
+    headQuat: lean.multiply(head).toArray(),
+    face: { ...face, browUp: Math.max(face.browUp || 0, 0.8 * amount), browDown: (face.browDown || 0) * (1 - amount) },
+  };
+}
+
 export function attentiveFrame(t) {
   const frame = idleFrame(t, false);
   // The camera sits a little below his face, so he tips his head down to meet the viewer's eyes.

@@ -1,8 +1,8 @@
-import { BearStage, idleFrame, attentiveFrame } from "./js/bear3d.js";
+import { BearStage, idleFrame, attentiveFrame, foldedFrame, asQuestion } from "./js/bear3d.js";
 import { frameAt, lerpFrame, stitch } from "./js/tracker.js";
 import { learnPieces } from "./js/library.js";
 import { SignIn } from "./js/signin.js";
-import { cityFromSigns } from "./js/city-from-signs.mjs";
+import { readAnswer } from "./js/city-from-signs.mjs";
 import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js";
 import { CHARACTERS, characterById } from "./js/characters.js";
 import { GazeWatcher, resumePoint } from "./js/gaze.mjs";
@@ -16,14 +16,14 @@ let signer = characterById(params.get("character") || recall());
 const stage = new BearStage($("bearCanvas"), signer.id);
 const pip = $("signVideo");
 const gaze = new GazeWatcher({ onChange: () => updatePrompt(), onError: (err) => cameraError(err) });
-let show = null; // stitched performance: { frames, fps, duration, timeline, pieces }
+let show = null; // stitched performance: { frames, fps, duration, timeline, pieces, questionAt }
 let clock = 0;
 let speed = 1;
 // What Bruno is doing:
 //   idle      no report yet             waiting   report ready, acting out the weather until the viewer is ready
 //   greeting  eye contact before signing          signing   signing the report
-//   paused    the viewer looked away    closing   eye contact after the last sign
-//   done      report finished, repeating the weather actions
+//   paused    the viewer looked away    asking    eyebrows up after signing "different city, you want?"
+//   asked     arms folded, waiting for a new city or "again"
 let phase = "idle";
 let phaseT = 0; // seconds in this phase
 let greetFor = 0; // how long this greeting lasts
@@ -32,12 +32,13 @@ let blend = null; // smooth move from the last pose: { from, t, dur }
 let lastFrame = null;
 let currentPiece = -1;
 let outfit = {}; // what Bruno wears for this report
+let answer = ""; // "yes" or "no" once the viewer has answered the question without naming a city
 let acting = null; // weather actions before signing: { queue: [kind], t, done }
 let weatherActions = []; // the actions that fit this report's weather
 const LOOK_TO_START = 1; // seconds of looking at Bruno before he starts
 const LOOK_TO_RESUME = 0.6;
 const AWAY_TO_PAUSE = 1; // seconds of looking away before he stops and waits
-const EYE_CONTACT = 1; // Bruno's own eye contact before HELLO and after the last sign
+const EYE_CONTACT = 1; // Bruno's own eye contact before HELLO and after the question
 const IDLE_GAP = 4; // seconds of rest between repeats of the weather actions while waiting
 
 // ---------- Animation loop ----------
@@ -56,7 +57,7 @@ function loop(now) {
   lastFrame = frame;
   stage.apply(frame);
   // Sunglasses would hide his eyes, so they go up on his head while he is talking to the viewer.
-  stage.liftSunglasses(["greeting", "signing", "paused", "closing"].includes(phase), dt);
+  stage.liftSunglasses(["greeting", "signing", "paused", "asking", "asked"].includes(phase), dt);
   stage.render(dt);
   requestAnimationFrame(loop);
 }
@@ -81,9 +82,11 @@ function nextFrame(dt) {
     case "paused":
       if (following && gaze.lookFor >= LOOK_TO_RESUME) greet(clock, EYE_CONTACT / 2);
       return attentiveFrame(idleT);
-    case "closing":
-      if (phaseT >= EYE_CONTACT) { idleT = 0; setPhase("done", 0.5); }
-      return attentiveFrame(idleT);
+    case "asking":
+      if (phaseT >= EYE_CONTACT) setPhase("asked", 0.6);
+      return asQuestion(attentiveFrame(idleT));
+    case "asked":
+      return foldedFrame(idleT);
     case "signing":
       if (following && gaze.awayFor >= AWAY_TO_PAUSE) {
         pause();
@@ -93,11 +96,11 @@ function nextFrame(dt) {
       if (clock >= show.duration) {
         setCaption("");
         pip.pause();
-        setPhase("closing", 0.5);
-        return attentiveFrame(idleT);
+        setPhase("asking", 0.5);
+        return asQuestion(attentiveFrame(idleT));
       }
       syncPiece();
-      return frameAt(show, clock);
+      return asQuestion(frameAt(show, clock), Math.min(1, Math.max(0, (clock - show.questionAt) / 0.3)));
     default:
       return restFrame(dt);
   }
@@ -115,7 +118,7 @@ function restFrame(dt) {
       acting.t = 0;
       if (!acting.queue.length) { acting = null; idleT = 0; }
     }
-  } else if (show && weatherActions.length && idleT >= IDLE_GAP) {
+  } else if (phase === "waiting" && weatherActions.length && idleT >= IDLE_GAP) {
     act(weatherActions, true);
   }
   return acting ? actionFrame(acting.queue[0], acting.t) : idleFrame(idleT, !show);
@@ -131,6 +134,7 @@ function setPhase(next, blendTime = 0) {
 // Bruno looks at the viewer for a moment, then signs from the given time.
 function greet(from, seconds) {
   stopActing();
+  answer = "";
   clock = from;
   greetFor = seconds;
   $("screenMsg").hidden = true;
@@ -255,19 +259,35 @@ $("characters").addEventListener("change", (e) => chooseCharacter(e.target.value
 
 // The message and buttons over Bruno while he waits for the viewer.
 function updatePrompt() {
-  const waiting = phase === "waiting" || phase === "paused";
+  const asked = phase === "asking" || phase === "asked";
   const paused = phase === "paused";
-  $("prompt").hidden = !waiting;
+  const waiting = phase === "waiting" || paused;
+  $("prompt").hidden = !waiting && !asked;
+  $("startBtn").hidden = asked;
+  $("againBtn").hidden = !asked;
+  $("answerBtn").hidden = !asked || connecting || signIn.active;
   $("startBtn").textContent = paused ? "▶ Keep going" : "▶ Start";
-  $("lookBtn").hidden = gaze.state !== "off";
+  $("lookBtn").hidden = asked || gaze.state !== "off";
   $("gazeBtn").setAttribute("aria-pressed", String(gaze.on));
   $("gazeBtn").textContent = { off: "👀 Eye contact: off", starting: "👀 Turning on…", on: "👀 Eye contact: on" }[gaze.state];
+  if (asked) return setPrompt(questionText());
   if (!waiting) return;
   let text = paused ? "Press Keep going when you are ready." : "Press Start when you are ready.";
   if (gaze.state === "starting") text = "Turning on the camera…";
   else if (gaze.on && !gaze.faceSeen) text = "I can't see your face. Face the camera, or use the button.";
   else if (gaze.on) text = paused ? `${signer.name} is waiting. Look here to keep going.` : `Look at ${signer.name} to start the signing.`;
+  setPrompt(text);
+}
+
+function setPrompt(text) {
   if ($("promptText").textContent !== text) $("promptText").textContent = text;
+}
+
+function questionText() {
+  const how = signIn.active ? "Sign it" : "Type it above";
+  if (answer === "yes") return `Which city? ${how}.`;
+  if (answer === "no") return signIn.active ? "OK! Sign AGAIN or a city any time." : "OK! Pick a city any time.";
+  return signIn.active ? "Do you want a different city? Sign it, or sign AGAIN." : "Do you want a different city?";
 }
 
 // ---------- Main flow ----------
@@ -291,7 +311,7 @@ $("search").addEventListener("submit", async (e) => {
     renderCard(report);
 
     const pieces = await learnPieces(report.pieces, (msg, p) => setLoading(true, msg, p), signer.name);
-    show = { ...stitch(pieces, { sentenceStarts: report.sentenceStarts }), pieces, sentenceStarts: report.sentenceStarts };
+    show = perform(pieces, await learnQuestion(report.question), report.sentenceStarts);
     $("controls").hidden = false;
     setLoading(false);
     weatherActions = actionsForWeather({ rainy: outfit.umbrella, cold: outfit.scarf, hot: outfit.bottle });
@@ -303,17 +323,37 @@ $("search").addEventListener("submit", async (e) => {
     console.error(err);
     showError(err.message);
     setLoading(false);
-    if (show) setPhase("done");
+    if (show) setPhase("asked", 0.4);
   }
 });
 
-$("replay").addEventListener("click", () => {
-  if (!show) return;
+// The report still works without the question, so a problem here only leaves the written question.
+async function learnQuestion(texts) {
+  try {
+    return await learnPieces(texts, (msg, p) => setLoading(true, msg, p), signer.name);
+  } catch (err) {
+    console.warn("Could not get the signs for the question", err);
+    return [];
+  }
+}
+
+// Joins the report and the question that follows it into one performance.
+function perform(report, question, reportStarts) {
+  const pieces = [...report, ...question];
+  const sentenceStarts = question.length ? [...reportStarts, report.length] : reportStarts;
+  const joined = stitch(pieces, { sentenceStarts });
+  return { ...joined, pieces, sentenceStarts, questionAt: question.length ? joined.timeline[report.length].start : Infinity };
+}
+
+function signAgain() {
+  if (!show || $("go").disabled) return;
   ignoreGaze = false;
   setCaption("");
   pip.pause();
   greet(0, EYE_CONTACT);
-});
+}
+$("replay").addEventListener("click", signAgain);
+$("againBtn").addEventListener("click", signAgain);
 
 $("startBtn").addEventListener("click", () => {
   ignoreGaze = true;
@@ -370,9 +410,17 @@ const signIn = new SignIn({
     }));
   },
   onFinal: (text) => {
-    const city = cityFromSigns(text);
-    if (!city) { $("liveStatus").textContent = `I saw "${text}". Try signing a city name.`; return; }
     if ($("go").disabled) return; // Bruno is still getting the last report
+    const { kind, city } = readAnswer(text);
+    if (kind === "repeat" && show) {
+      $("liveStatus").textContent = "Signing it again…";
+      return signAgain();
+    }
+    if ((kind === "yes" || kind === "no") && (phase === "asking" || phase === "asked")) {
+      answer = kind;
+      return updatePrompt();
+    }
+    if (kind !== "city") { $("liveStatus").textContent = `I saw "${text}". Try signing a city name.`; return; }
     $("liveStatus").textContent = `Getting the weather for ${city}…`;
     $("city").value = city;
     $("search").requestSubmit();
@@ -383,11 +431,16 @@ const signIn = new SignIn({
     $("live").hidden = true;
     $("signBtn").setAttribute("aria-pressed", "false");
     $("signBtn").textContent = "🤟 Sign a city";
+    updatePrompt();
   },
 });
 
-$("signBtn").addEventListener("click", async () => {
+let connecting = false; // the live connection is starting
+async function toggleSignIn() {
   if (signIn.active) return signIn.stop();
+  if (connecting) return;
+  connecting = true;
+  updatePrompt();
   showError("");
   $("live").hidden = false;
   $("liveCaption").textContent = "";
@@ -407,13 +460,18 @@ $("signBtn").addEventListener("click", async () => {
     $("live").hidden = true;
     $("signBtn").setAttribute("aria-pressed", "false");
     $("signBtn").textContent = "🤟 Sign a city";
+  } finally {
+    connecting = false;
+    updatePrompt();
   }
-});
+}
+$("signBtn").addEventListener("click", toggleSignIn);
+$("answerBtn").addEventListener("click", toggleSignIn);
 
 updatePrompt();
 requestAnimationFrame(loop);
 // Handy for debugging
-window.__bear = { stage, gaze, act: (kinds) => act(kinds), get show() { return show; }, get phase() { return phase; }, get clock() { return clock; } };
+window.__bear = { stage, gaze, signIn, act: (kinds) => act(kinds), get show() { return show; }, get phase() { return phase; }, get clock() { return clock; } };
 
 // Share links like /?city=Denver
 showSigner();
