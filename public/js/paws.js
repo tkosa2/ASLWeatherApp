@@ -28,7 +28,7 @@ function radiusAt(stops, u) {
 
 export class FurryArm {
   // side: -1 for the signer's left arm, 1 for the right.
-  constructor(side, { fur, furDark, palm, pad }) {
+  constructor(side, { fur, furDark, palm, pad, furLength = 1 }) {
     this.side = side;
     const verts = ARM_SIDES * (ARM_RINGS + PALM_RINGS) + FINGERS.length * FINGER_SIDES * (FINGER_RINGS + CAP_RINGS);
     this.pos = new Float32Array(verts * 3);
@@ -61,7 +61,7 @@ export class FurryArm {
         c.lerp(palm, smooth(inner * 1.6) * smooth(t * 3));
         c.lerp(pad, smooth((inner - 0.55) * 4) * smooth(t * 5 - 1.2) * smooth((1 - t) * 5) * 0.9);
       }
-      return { color: c, len: lerp(0.014, 0.0035, smooth((u - 0.72) / 0.3)), lift: 0.13 + 0.87 * smooth((u - 0.1) / 0.55) };
+      return { color: c, len: lerp(0.014 * furLength, 0.0035, smooth((u - 0.72) / 0.3)), lift: 0.13 + 0.87 * smooth((u - 0.1) / 0.55) };
     });
     FINGERS.forEach((f, n) => tube(FINGER_RINGS + CAP_RINGS, FINGER_SIDES, 1 + n * 0.3, 0.008, 0.015, (i, across, inner) => {
       const u = i / (FINGER_RINGS - 1);

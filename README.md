@@ -1,4 +1,4 @@
-# Bear ASL Weather 🐻
+# ASL Weather 🐻
 
 Type a city and **Bruno the bear** signs today's weather in American Sign Language.
 
@@ -10,6 +10,9 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
 - Bruno is drawn like an animated-film character: soft fur (`public/js/fur.js`), one smooth skin over each arm
   and paw (`public/js/paws.js`), big eyes that stay on the viewer, and film-style light and shadow. His palms are
   lighter than the backs of his paws so palm direction is easy to read. On slower computers he draws less fur, then fewer pixels.
+- **Pick who signs:** Bruno the bear, Ziggy the gremlin, Timber the beaver or Pip the chipmunk. They share one rig, so every
+  sign, face and outfit works for all of them. Their colors and shapes live in `public/js/characters.js`. The app remembers
+  your choice, and links like `/?character=beaver&city=Denver` work too. Everything below about Bruno goes for his friends.
 - Rain, snow, clouds or sun appear around Bruno to match the forecast, and he dresses for it: a scarf when it
   feels 45°F (7°C) or colder, sunglasses and a water bottle at 85°F (29°C) or hotter, and an umbrella on a pole
   behind him when it rains (so both paws stay free to sign).

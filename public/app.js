@@ -4,12 +4,16 @@ import { learnPieces } from "./js/library.js";
 import { SignIn } from "./js/signin.js";
 import { cityFromSigns } from "./js/city-from-signs.mjs";
 import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js";
+import { CHARACTERS, characterById } from "./js/characters.js";
 import { GazeWatcher, resumePoint } from "./js/gaze.mjs";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
 
-const stage = new BearStage($("bearCanvas"));
+// Who is signing: a link like /?character=beaver wins, then the last choice made on this computer.
+const params = new URLSearchParams(location.search);
+let signer = characterById(params.get("character") || recall());
+const stage = new BearStage($("bearCanvas"), signer.id);
 const pip = $("signVideo");
 const gaze = new GazeWatcher({ onChange: () => updatePrompt(), onError: (err) => cameraError(err) });
 let show = null; // stitched performance: { frames, fps, duration, timeline, pieces }
@@ -218,6 +222,37 @@ function stopActing() {
   stage.setOutfit(outfit);
 }
 
+// ---------- Character picker ----------
+// Browsers can block storage (private windows), so remembering the choice is optional.
+function recall() {
+  try { return localStorage.getItem("character"); } catch { return null; }
+}
+
+for (const c of CHARACTERS) {
+  const label = document.createElement("label");
+  const input = Object.assign(document.createElement("input"), { type: "radio", name: "character", value: c.id });
+  const face = Object.assign(document.createElement("img"), { src: `/img/${c.id}.png`, alt: "", width: 56, height: 56 });
+  const name = Object.assign(document.createElement("span"), { textContent: c.name });
+  const kind = Object.assign(document.createElement("small"), { textContent: c.kind });
+  label.append(input, face, name, kind);
+  $("characters").append(label);
+}
+
+function chooseCharacter(id) {
+  signer = characterById(id);
+  stage.setCharacter(signer.id);
+  try { localStorage.setItem("character", signer.id); } catch { /* fine, just not remembered */ }
+  showSigner();
+}
+
+function showSigner() {
+  $("characters").querySelector(`[value=${signer.id}]`).checked = true;
+  for (const el of document.querySelectorAll("[data-signer]")) el.textContent = signer.name;
+  $("bearCanvas").setAttribute("aria-label", `${signer.name} the ${signer.kind}, signing the weather in ASL`);
+  updatePrompt();
+}
+$("characters").addEventListener("change", (e) => chooseCharacter(e.target.value));
+
 // The message and buttons over Bruno while he waits for the viewer.
 function updatePrompt() {
   const waiting = phase === "waiting" || phase === "paused";
@@ -231,7 +266,7 @@ function updatePrompt() {
   let text = paused ? "Press Keep going when you are ready." : "Press Start when you are ready.";
   if (gaze.state === "starting") text = "Turning on the camera…";
   else if (gaze.on && !gaze.faceSeen) text = "I can't see your face. Face the camera, or use the button.";
-  else if (gaze.on) text = paused ? "Bruno is waiting. Look at him to keep going." : "Look at Bruno and he will start signing.";
+  else if (gaze.on) text = paused ? `${signer.name} is waiting. Look here to keep going.` : `Look at ${signer.name} to start the signing.`;
   if ($("promptText").textContent !== text) $("promptText").textContent = text;
 }
 
@@ -255,7 +290,7 @@ $("search").addEventListener("submit", async (e) => {
     if (!wres.ok) throw new Error(report.error || "Could not get the weather.");
     renderCard(report);
 
-    const pieces = await learnPieces(report.pieces, (msg, p) => setLoading(true, msg, p));
+    const pieces = await learnPieces(report.pieces, (msg, p) => setLoading(true, msg, p), signer.name);
     show = { ...stitch(pieces, { sentenceStarts: report.sentenceStarts }), pieces, sentenceStarts: report.sentenceStarts };
     $("controls").hidden = false;
     setLoading(false);
@@ -381,7 +416,7 @@ requestAnimationFrame(loop);
 window.__bear = { stage, gaze, act: (kinds) => act(kinds), get show() { return show; }, get phase() { return phase; }, get clock() { return clock; } };
 
 // Share links like /?city=Denver
-const params = new URLSearchParams(location.search);
+showSigner();
 if (params.get("city")) {
   $("city").value = params.get("city");
   $("search").requestSubmit();

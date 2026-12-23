@@ -146,7 +146,7 @@ export function groom(geo, paint) {
   return geo;
 }
 
-const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+export const CASTER = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 // A furry mesh, plus a plain copy that only casts the shadow (so shadows don't pay for every shell).
 export function furMesh(geo, material) {
@@ -155,7 +155,7 @@ export function furMesh(geo, material) {
   for (let i = 0; i < SHELLS; i++) mesh.setMatrixAt(i, one);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
-  const caster = new THREE.Mesh(geo, casterMaterial);
+  const caster = new THREE.Mesh(geo, CASTER);
   caster.castShadow = true;
   caster.frustumCulled = false;
   mesh.add(caster);
