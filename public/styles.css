@@ -138,7 +138,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #2b6cb0; outline-
 .prompt p { margin: 0 0 8px; font-weight: 800; }
 .prompt-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .prompt button { font-size: .95rem; padding: 8px 16px; }
-#lookBtn { background: #2b6cb0; box-shadow: 0 4px 0 #1e4e80; }
+#lookBtn, #answerBtn { background: #2b6cb0; box-shadow: 0 4px 0 #1e4e80; }
 .gaze-note { max-width: 420px; margin: 12px 0 0; font-size: .85rem; text-align: center; opacity: .8; }
 .controls[hidden] + .gaze-note { display: none; }
 .spinner {

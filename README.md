@@ -19,7 +19,7 @@ Type a city and **Bruno the bear** signs today's weather in American Sign Langua
 - Before he signs, Bruno acts out the weather (`public/js/actions.js`): when it's cold he holds out his scarf
   and wraps it around his neck, when it rains he pops open an umbrella and twirls it over his head before slinging
   it on his back, and when it's hot he drinks a glass of water and goes "ahh". Then his paws are free to sign. While he
-  waits for you or for the next city, he keeps repeating them with a few seconds' rest in between.
+  waits for you to be ready, he keeps repeating them with a few seconds' rest in between.
 
 ## Run it
 
@@ -36,7 +36,7 @@ Open `http://localhost:3000/?city=Denver` to jump straight to a city.
 ## Eye contact
 
 Bruno makes eye contact before he signs, like an ASL signer would: he acts out the weather, puts his paws down and
-looks at you for about a second, then signs HELLO. He ends the same way.
+looks at you for about a second, then signs HELLO.
 
 - **▶ Start** begins the report without a camera.
 - **👀 Start when I look** uses your webcam. Bruno starts once you have looked at him for about a second. If you look
@@ -60,6 +60,17 @@ The webcam streams straight to Sign-Speak's real-time **IRIS 5** recognition ove
 The server only hands the browser a short-lived client secret (`POST /v1/realtime/client_secrets`);
 your secret key never leaves the server. Uses `iris.5.glance` with `iris.5.glimpse` for quick interim
 captions; set `SIGN_SPEAK_SLR_MODEL=iris.5.view` or `iris.5.gaze` for higher accuracy at more delay.
+
+## After the report
+
+When the report ends, the signer asks a yes/no question, **DIFFERENT CITY YOU WANT?**, with raised eyebrows, then
+waits with folded arms. While live signing is on (**🤟 Sign a city** or **🤟 Sign my answer**), you can sign:
+
+- a city, to get its weather
+- **AGAIN** or **REPEAT**, to see the same report again (this works during the report too)
+- **YES** or **NO**
+
+Without the camera, type a city or press **Sign again**. The camera never connects to Sign-Speak until you press a button.
 
 ## ASL, not English
 
@@ -88,7 +99,7 @@ hands at the start and end of each clip and blending from one sign into the next
 for the piece he is signing.
 
 To skip the wait on first use, open **http://localhost:3000/learn.html** once and press **Start teaching**.
-It pre-learns every common phrase and, optionally, the numbers 0–110 (about 137 pieces, which uses
+It pre-learns every common phrase and, optionally, the numbers 0–110 (about 159 pieces, which uses
 Sign-Speak credits). City names are learned the first time someone asks for that city.
 
 Delete `cache/signs/` to forget everything, or set `SIGN_CACHE_DIR` to keep the library somewhere else.
