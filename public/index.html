@@ -39,6 +39,13 @@
         <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
         <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
         <div class="caption" id="caption" hidden aria-live="polite"></div>
+        <div class="prompt" id="prompt" hidden>
+          <p id="promptText" aria-live="polite"></p>
+          <div class="prompt-buttons">
+            <button type="button" id="startBtn">▶ Start</button>
+            <button type="button" id="lookBtn">👀 Start when I look</button>
+          </div>
+        </div>
         <div class="screen-msg" id="screenMsg">Hi! Pick a city and I will sign the weather.</div>
         <div class="spinner" id="spinner" hidden>
           <div class="dots"><i></i><i></i><i></i></div>
@@ -50,8 +57,10 @@
         <button type="button" id="replay">↻ Sign again</button>
         <button type="button" id="slower" aria-pressed="false">Slower</button>
         <button type="button" id="normal" aria-pressed="true">Normal speed</button>
+        <button type="button" id="gazeBtn" aria-pressed="false">👀 Eye contact: off</button>
         <button type="button" id="showVideo" aria-pressed="false">Show original signer</button>
       </div>
+      <p class="gaze-note">With eye contact on, Bruno starts when you look at him and waits when you look away. The eye contact check runs on this computer and doesn't save or send video.</p>
     </section>
 
     <section class="card" id="card" hidden aria-live="polite">
