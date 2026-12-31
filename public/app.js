@@ -40,7 +40,7 @@ let problem = ""; // shown under the caption until the next thing happens
 let interrupted = null; // what Bruno was doing when the viewer started signing: { phase, clock }
 const LOOK_TO_START = 1; // seconds of looking at Bruno before he starts
 const LOOK_TO_RESUME = 0.6;
-const AWAY_TO_PAUSE = 1; // seconds of looking away before he stops and waits
+const AWAY_TO_PAUSE = 2; // seconds of being turned away before he stops and waits
 const EYE_CONTACT = 1; // Bruno's own eye contact before HELLO and after the question
 const IDLE_GAP = 4; // seconds of rest between repeats of the weather actions while waiting
 
