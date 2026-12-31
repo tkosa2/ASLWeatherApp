@@ -7,7 +7,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { describeWeather, buildScript, buildPieces, glossText, commonPieces, QUESTION } = require("./lib/weather-text");
+const { describeWeather, buildScript, buildEnglish, buildPieces, glossText, commonPieces, QUESTION, QUESTION_ENGLISH } = require("./lib/weather-text");
 const { findCity } = require("./lib/find-city");
 
 const envOverrides = [];
@@ -113,6 +113,7 @@ async function getReport(city, units) {
   const { pieces, sentenceStarts, sentences } = buildPieces(report);
   report.pieces = pieces; // ASL signs in ASL order, one reusable piece each
   report.sentenceStarts = sentenceStarts;
+  report.captions = [...buildEnglish(report), QUESTION_ENGLISH]; // English for each signed sentence, then the question
   report.question = QUESTION; // asked after the report: "do you want a different city?"
   report.gloss = glossText(sentences, report.city);
   return report;

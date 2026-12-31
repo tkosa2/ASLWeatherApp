@@ -166,7 +166,8 @@ function syncPiece() {
   if (i < 0 || i === currentPiece) return;
   currentPiece = i;
   const t = show.timeline[i];
-  setCaption(t.text.toUpperCase());
+  const sentence = show.sentenceStarts.filter((start) => start <= i).length - 1;
+  setCaption(show.captions[sentence] || "", t.text.toUpperCase());
   if (!pip.hidden) {
     pip.src = show.pieces[i].videoUrl;
     pip.currentTime = t.sourceStart;
@@ -175,9 +176,17 @@ function syncPiece() {
   }
 }
 
-function setCaption(text) {
-  $("caption").textContent = text;
-  $("caption").hidden = !text || !$("showGloss").checked;
+// What Bruno is signing: the sentence in English, and the sign itself when gloss is turned on.
+function setCaption(english, sign = "") {
+  if ($("captionEnglish").textContent !== english) $("captionEnglish").textContent = english;
+  $("captionSign").textContent = sign;
+  showCaption();
+}
+
+function showCaption() {
+  $("captionEnglish").hidden = !$("showCaptions").checked;
+  $("captionSign").hidden = !$("showGloss").checked;
+  $("caption").hidden = !$("captionEnglish").textContent || ($("captionEnglish").hidden && $("captionSign").hidden);
 }
 
 // ---------- UI helpers ----------
@@ -330,7 +339,7 @@ async function getReport(city) {
     if (loading !== mine) return;
     const question = await learnQuestion(report.question, progress);
     if (loading !== mine) return;
-    show = perform(pieces, question, report.sentenceStarts);
+    show = { ...perform(pieces, question, report.sentenceStarts), captions: report.captions };
     loading = null;
     setLoading(false);
     weatherActions = actionsForWeather({ rainy: outfit.umbrella, cold: outfit.scarf, hot: outfit.bottle });
@@ -404,7 +413,12 @@ $("glossBox").hidden = !$("showGloss").checked;
 $("showGloss").addEventListener("change", (e) => {
   remember("gloss", e.target.checked ? "1" : "0");
   $("glossBox").hidden = !e.target.checked;
-  setCaption($("caption").textContent);
+  showCaption();
+});
+$("showCaptions").checked = recall("captions") !== "0";
+$("showCaptions").addEventListener("change", (e) => {
+  remember("captions", e.target.checked ? "1" : "0");
+  showCaption();
 });
 $("showVideo").addEventListener("change", (e) => {
   pip.hidden = !e.target.checked;

@@ -32,7 +32,7 @@
     <section class="bear-stage" id="stage" aria-label="ASL weather presenter">
       <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
       <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
-      <div class="caption" id="caption" hidden></div>
+      <div class="caption" id="caption" hidden><span id="captionSign" class="caption-sign"></span><span id="captionEnglish"></span></div>
       <div class="spinner" id="spinner" hidden>
         <span id="spinnerText">Getting ready to sign…</span>
         <div class="bar"><span id="barFill"></span></div>
@@ -98,7 +98,8 @@
       <legend>Camera and screen</legend>
       <label><input type="checkbox" id="camToggle" /> Camera on</label>
       <label><input type="checkbox" id="pauseAway" checked /> Pause when I turn away</label>
-      <label><input type="checkbox" id="showGloss" /> <span>Show what <span data-signer>Bruno</span> signs, in ASL gloss and English</span></label>
+      <label><input type="checkbox" id="showCaptions" checked /> <span>Caption what <span data-signer>Bruno</span> signs, in English</span></label>
+      <label><input type="checkbox" id="showGloss" /> <span>Show what <span data-signer>Bruno</span> signs in ASL gloss, with the report in English</span></label>
       <label><input type="checkbox" id="showVideo" /> Show the original Sign-Speak signer</label>
     </fieldset>
 
