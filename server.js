@@ -9,6 +9,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { describeWeather, buildScript, buildEnglish, buildPieces, glossText, commonPieces, QUESTION, QUESTION_ENGLISH } = require("./lib/weather-text");
 const { findCity } = require("./lib/find-city");
+const { openMeteo } = require("./lib/open-meteo");
 
 const envOverrides = [];
 loadEnv(path.join(__dirname, ".env"));
@@ -35,6 +36,7 @@ const SIGN_DIR = path.resolve(process.env.SIGN_CACHE_DIR || path.join(__dirname,
 fs.mkdirSync(SIGN_DIR, { recursive: true });
 const inflight = new Map(); // key -> Promise, so two viewers never pay for the same piece twice
 const MAX_TRACK_BYTES = 4 * 1024 * 1024;
+const MAX_FOUND_BYTES = 2 * 1024 * 1024;
 
 // Reads KEY=value lines from .env. Values in .env win over variables already set in the shell,
 // so an old key left in the system environment can't silently override the file.
@@ -57,24 +59,22 @@ function maskKey(key) {
   return key.length > 14 ? `${key.slice(0, 10)}…${key.slice(-4)} (${key.length} characters)` : `(${key.length} characters)`;
 }
 
-async function geocode(name, country) {
+async function geocode(meteo, name, country) {
   const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
   url.searchParams.set("name", name);
   url.searchParams.set("count", country ? "20" : "50");
   url.searchParams.set("language", "en");
   if (country) url.searchParams.set("countryCode", country);
-  const res = await fetch(url);
-  if (!res.ok) throw httpError(502, `Geocoding failed (${res.status})`);
-  return (await res.json()).results || [];
+  return (await meteo.get(url)).results || [];
 }
 
-async function findPlace(text) {
-  const place = await findCity(text, geocode);
+async function findPlace(text, meteo = openMeteo()) {
+  const place = await findCity(text, (name, country) => geocode(meteo, name, country));
   if (!place) throw httpError(404, `Could not find a city in "${text}". Try just the city name.`);
   return place;
 }
 
-async function forecast(place, units) {
+async function forecast(meteo, place, units) {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", place.latitude);
   url.searchParams.set("longitude", place.longitude);
@@ -84,15 +84,17 @@ async function forecast(place, units) {
   url.searchParams.set("timezone", "auto");
   url.searchParams.set("temperature_unit", units === "C" ? "celsius" : "fahrenheit");
   url.searchParams.set("wind_speed_unit", units === "C" ? "kmh" : "mph");
-  const res = await fetch(url);
-  if (!res.ok) throw httpError(502, `Weather lookup failed (${res.status})`);
-  return res.json();
+  return meteo.get(url);
 }
 
 // where: a city to look up, or a place whose name and location are already known
-async function getReport(where, units) {
-  const place = typeof where === "string" ? await findPlace(where) : where;
-  const wx = await forecast(place, units);
+// found: answers from Open-Meteo that the browser already got, by address
+async function getReport(where, units, found) {
+  const meteo = openMeteo(found);
+  const { place, wx } = await meteo.run(async () => {
+    const place = typeof where === "string" ? await findPlace(where, meteo) : where;
+    return { place, wx: await forecast(meteo, place, units) };
+  });
   const c = wx.current;
   const d = wx.daily;
   const report = {
@@ -265,6 +267,7 @@ function sendJson(res, status, body) {
 function readBody(req, limit = 10_000) {
   return new Promise((resolve, reject) => {
     let data = "";
+    req.setEncoding("utf8"); // keeps letters like "ã" whole when they fall between two chunks
     req.on("data", (chunk) => {
       data += chunk;
       if (data.length > limit) { reject(httpError(413, "Request too large")); req.destroy(); }
@@ -309,18 +312,22 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x");
 
-    if (req.method === "GET" && url.pathname === "/api/weather") {
-      const city = (url.searchParams.get("city") || "").trim().slice(0, 100);
-      const units = url.searchParams.get("units") === "C" ? "C" : "F";
+    // POST is the same request again, with the Open-Meteo answers the server could not get itself.
+    if (["GET", "POST"].includes(req.method) && url.pathname === "/api/weather") {
+      const again = req.method === "POST" ? JSON.parse((await readBody(req, MAX_FOUND_BYTES)) || "{}") : {};
+      const params = req.method === "POST" ? new URLSearchParams(String(again.query || "")) : url.searchParams;
+      const found = again.found && typeof again.found === "object" ? again.found : {};
+      const city = (params.get("city") || "").trim().slice(0, 100);
+      const units = params.get("units") === "C" ? "C" : "F";
       if (!city) throw httpError(400, "Please type a city.");
       // The viewer's own city comes with its location, so there is nothing to look up.
-      if (url.searchParams.has("latitude")) {
-        const text = (key) => (url.searchParams.get(key) || "").trim().slice(0, 100);
+      if (params.has("latitude")) {
+        const text = (key) => (params.get(key) || "").trim().slice(0, 100);
         const latitude = parseFloat(text("latitude")), longitude = parseFloat(text("longitude"));
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) throw httpError(400, "Bad location.");
-        return sendJson(res, 200, await getReport({ name: city, admin1: text("region"), country: text("country"), latitude, longitude }, units));
+        return sendJson(res, 200, await getReport({ name: city, admin1: text("region"), country: text("country"), latitude, longitude }, units, found));
       }
-      return sendJson(res, 200, await getReport(city, units));
+      return sendJson(res, 200, await getReport(city, units, found));
     }
 
     // Get one piece of signing: reused from the library, or generated once by Sign-Speak.
@@ -383,8 +390,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 405, { error: "Method not allowed" });
   } catch (err) {
     const status = err.status || 500;
-    if (status >= 500) console.error(err);
-    sendJson(res, status, { error: err.message || "Something went wrong" });
+    if (status >= 500 && !err.lookUp) console.error(err);
+    sendJson(res, status, { error: err.message || "Something went wrong", lookUp: err.lookUp });
   }
 });
 

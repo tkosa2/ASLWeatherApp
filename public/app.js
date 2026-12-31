@@ -1,5 +1,5 @@
 import { BearStage, idleFrame, attentiveFrame, foldedFrame, asQuestion } from "./js/bear3d.js";
-import { frameAt, lerpFrame, stitch } from "./js/tracker.js";
+import { frameAt, lerpFrame, stitch, practicing } from "./js/tracker.js";
 import { learnPieces } from "./js/library.js";
 import { Listener } from "./js/listener.js";
 import { readAnswer } from "./js/city-from-signs.mjs";
@@ -7,6 +7,7 @@ import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js"
 import { CHARACTERS, characterById } from "./js/characters.js";
 import { startCity } from "./js/my-city.mjs";
 import { resumePoint } from "./js/gaze.mjs";
+import { fetchReport } from "./js/weather.mjs";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -44,12 +45,15 @@ const LOOK_TO_START = 1; // seconds of looking at Bruno before he starts
 const LOOK_TO_RESUME = 0.6;
 const AWAY_TO_PAUSE = 2; // seconds of being turned away before he stops and waits
 const EYE_CONTACT = 1; // Bruno's own eye contact before HELLO and after the question
+const PRACTICE_FRAME_MS = 200;
 const IDLE_GAP = 4; // seconds of rest between repeats of the weather actions while waiting
 
 // ---------- Animation loop ----------
 let last = performance.now();
 let idleT = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
+  if (practicing && now - last < PRACTICE_FRAME_MS) return; // leave the graphics card to the practicing
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   let frame = nextFrame(dt);
@@ -64,7 +68,6 @@ function loop(now) {
   // Sunglasses would hide his eyes, so they go up on his head while he is talking to the viewer.
   stage.liftSunglasses(["greeting", "signing", "paused", "asking", "asked", "listening"].includes(phase), dt);
   stage.render(dt);
-  requestAnimationFrame(loop);
 }
 
 // Moves Bruno along by dt seconds and returns his pose.
@@ -334,10 +337,8 @@ async function getReport(city) {
   setPhase("idle", 0.4);
   progress("Checking the sky…", 0);
   try {
-    const wres = await fetch(`/api/weather?${query}`);
-    const report = await wres.json();
+    const report = await fetchReport(query);
     if (loading !== mine) return;
-    if (!wres.ok) throw new Error(report.error || "Could not get the weather.");
     renderCard(report);
     show = null; // from here on, the old signing no longer matches the report on screen
 

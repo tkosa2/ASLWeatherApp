@@ -8,6 +8,8 @@ import { P } from "./bear3d.js";
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task";
 const WASM_URL = "/vendor/mediapipe/wasm";
 const FPS = 24;
+const SETUP_MS = 90_000; // the first visit downloads about 30 MB for tracking
+const SEEK_MS = 8_000;
 
 let landmarkerPromise = null;
 
@@ -27,21 +29,72 @@ export function loadTracker() {
       console.warn("GPU tracking unavailable, using CPU", err);
       return createLandmarker("CPU");
     });
+    landmarkerPromise.catch(() => { landmarkerPromise = null; }); // so the next report tries again
   }
-  return landmarkerPromise;
+  return within(SETUP_MS, landmarkerPromise, "Hand tracking is taking too long to download. Check the connection, then try again.");
+}
+
+// Gives up on a promise after a while. Browsers stop loading and moving videos while the page is in a
+// background tab, so only time with the page in view counts, and practicing carries on when it is back.
+function within(ms, promise, message) {
+  const STEP = 500;
+  let timer, waited = 0;
+  const late = new Promise((_, reject) => {
+    timer = setInterval(() => {
+      if (!document.hidden && (waited += STEP) >= ms) reject(new Error(message));
+    }, STEP);
+  });
+  return Promise.race([promise, late]).finally(() => clearInterval(timer));
+}
+
+// Lets the page update without waiting on a timer. Browsers slow timers down to one a second, and later
+// one a minute, while the page is in a background tab, which made practicing look stuck.
+function breathe() {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => { port1.close(); resolve(); };
+    port2.postMessage(0);
+  });
+}
+
+// Moves the video to a time. If the browser never says it got there, tries once more before giving up.
+async function seek(video, t) {
+  const go = (time) => {
+    const there = once(video, "seeked");
+    video.currentTime = time;
+    return within(SEEK_MS, there, "Practicing a sign stopped partway. Try again.");
+  };
+  try {
+    await go(t);
+  } catch (err) {
+    if (video.error) throw err;
+    console.warn(`Trying ${t.toFixed(2)}s of the signing video again`, err);
+    await go(t + 0.001);
+  }
 }
 
 let lastTimestamp = 0;
+export let practicing = false; // true while getting ready to track or tracking a video, which needs most of the graphics card
 
 // Track a whole video. onProgress(0..1) is called as frames are processed.
 export async function trackVideo(videoUrl, onProgress = () => {}) {
-  const landmarker = await loadTracker();
+  practicing = true;
+  try {
+    const landmarker = await loadTracker();
+    return await trackFrames(landmarker, videoUrl, onProgress);
+  } finally {
+    practicing = false;
+  }
+}
+
+async function trackFrames(landmarker, videoUrl, onProgress) {
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
+  const loaded = once(video, "loadeddata");
   video.src = videoUrl;
-  await once(video, "loadeddata");
+  await within(SEEK_MS * 2, loaded, "Could not read the signing video.");
   const W = video.videoWidth || 512;
   const H = video.videoHeight || 512;
   const duration = video.duration;
@@ -50,13 +103,12 @@ export async function trackVideo(videoUrl, onProgress = () => {}) {
 
   for (let i = 0; i < count; i++) {
     const t = Math.min(i / FPS, duration - 0.001);
-    video.currentTime = t;
-    await once(video, "seeked");
+    await seek(video, t);
     lastTimestamp = Math.max(lastTimestamp + 1, Math.round(performance.now()));
     const res = landmarker.detectForVideo(video, lastTimestamp);
     frames.push(toFrame(res, W, H));
     if (i % 4 === 0) onProgress(i / count);
-    if (i % 8 === 0) await new Promise((r) => setTimeout(r)); // keep the page responsive
+    if (i % 8 === 0) await breathe(); // keep the page responsive
   }
   onProgress(1);
   return finishTrack({ fps: FPS, duration, frames, aspect: W / H });
