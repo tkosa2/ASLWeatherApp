@@ -6,21 +6,21 @@
 // meters as the tracking frames (signer's right hand is at -x).
 
 import * as THREE from "three";
-import { P, idleFrame, relaxedHand } from "./bear3d.js";
+import { P, idleFrame, relaxedHand, restingPalm } from "./bear3d.js";
 
-const REST_R = { rw: [-0.16, 0.1, 0.16], re: [-0.24, 0.27, 0.04] };
-const REST_L = { lw: [0.16, 0.1, 0.16], le: [0.24, 0.27, 0.04] };
+const REST_R = { rw: [-0.16, 0.1, 0.16], re: [-0.24, 0.27, 0.04], palmR: restingPalm(1).toArray() };
+const REST_L = { lw: [0.16, 0.1, 0.16], le: [0.24, 0.27, 0.04], palmL: restingPalm(-1).toArray() };
 const NEUTRAL = { head: [0, 0, 0], curlR: 0, curlL: 0, face: { jaw: 0.05, smile: 1, browUp: 0, pucker: 0, puff: 0, squint: 0, blink: 0 } };
 
 const ACTIONS = {
   umbrella: keys([
     { t: 0, ...REST_R, ...REST_L, ...NEUTRAL, curlR: 0.9, props: { umbrella: { pop: 0, hold: 1, open: 0, spin: 0 } } },
-    { t: 0.5, props: { umbrella: { pop: 1 } } },
-    { t: 1.3, rw: [-0.15, 0.42, 0.14], re: [-0.32, 0.3, 0.06], face: { browUp: 0.3 } },
+    { t: 0.5, palmR: [1, 0, 0.3], props: { umbrella: { pop: 1 } } },
+    { t: 1.3, rw: [-0.15, 0.42, 0.14], re: [-0.32, 0.3, 0.06], palmR: [0, 0, 1], face: { browUp: 0.3 } },
     { t: 1.75, props: { umbrella: { open: 1 } }, face: { jaw: 0.6, browUp: 1 }, head: [-0.12, 0, 0] },
     { t: 2.3, face: { jaw: 0.25, browUp: 0.4, squint: 0.5 }, head: [-0.05, 0.12, 0.08], rw: [-0.13, 0.43, 0.15] },
     { t: 3.1, props: { umbrella: { spin: 3.4 } }, head: [-0.05, -0.12, -0.08], rw: [-0.17, 0.41, 0.13] },
-    { t: 3.5, head: [0, 0, 0], face: { jaw: 0.05, browUp: 0, squint: 0 } },
+    { t: 3.5, palmR: [1, 0, 0.3], head: [0, 0, 0], face: { jaw: 0.05, browUp: 0, squint: 0 } },
     { t: 4.3, ...REST_R, curlR: 0, props: { umbrella: { hold: 0 } } },
   ]),
   drink: keys([
@@ -67,8 +67,8 @@ export function actionFrame(kind, t) {
   frame.pose[P.R_EL] = k.re;
   frame.pose[P.L_WR] = k.lw;
   frame.pose[P.L_EL] = k.le;
-  frame.right = relaxedHand(v(k.re), v(k.rw), 1, v(k.palmR || [0, 0, 1]), k.curlR);
-  frame.left = relaxedHand(v(k.le), v(k.lw), -1, v(k.palmL || [-0.3, 0.2, 1]), k.curlL);
+  frame.right = relaxedHand(v(k.re), v(k.rw), 1, v(k.palmR), k.curlR);
+  frame.left = relaxedHand(v(k.le), v(k.lw), -1, v(k.palmL), k.curlL);
   const idleTilt = new THREE.Quaternion().fromArray(frame.headQuat);
   const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(...k.head));
   frame.headQuat = look.multiply(idleTilt).toArray();

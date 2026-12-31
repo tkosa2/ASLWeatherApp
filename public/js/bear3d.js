@@ -617,7 +617,7 @@ export class BearStage {
     // Arms and paws. The arms start a little inside the body so the shoulders melt into it.
     for (const [name, S, E, W, side] of [["left", P.L_SH, P.L_EL, P.L_WR, -1], ["right", P.R_SH, P.R_EL, P.R_WR, 1]]) {
       const sh = pose[S].clone().lerp(shMid, 0.16).add(new THREE.Vector3(0, -0.045, -0.03));
-      this.arms[name].update(sh, pose[E], pose[W], frame[name] || relaxedHand(pose[E], pose[W], side));
+      this.arms[name].update(sh, pose[E], pose[W], frame[name] || relaxedHand(pose[E], pose[W], side, untrackedPalm(pose[E], pose[W], side)));
     }
 
     // Props held in the paws during weather actions
@@ -921,6 +921,18 @@ export function relaxedHand(el, wr, side, palmFacing = new THREE.Vector3(0, 0, 1
   });
 }
 
+// Palms face down, turned slightly toward the body, while an arm rests. side is 1 for the right arm, -1 for the left.
+export function restingPalm(side) {
+  return new THREE.Vector3(0.3 * side, -1, 0);
+}
+
+// Palm direction for a hand the tracker could not see: toward the viewer while the forearm is up, and
+// down once the arm drops to rest. In between it turns through facing inward, the way a real wrist does.
+function untrackedPalm(el, wr, side) {
+  const drop = smooth((-2 * (wr.y - el.y)) / (wr.distanceTo(el) || 1));
+  return new THREE.Vector3(2 * side * drop * (1 - drop), 0, 1 - drop).addScaledVector(restingPalm(side), drop);
+}
+
 // Idle: breathing, blinking and a friendly wave with the right paw.
 export function idleFrame(t, wave = true) {
   const breathe = Math.sin(t * 2) * 0.006;
@@ -950,8 +962,8 @@ export function idleFrame(t, wave = true) {
   return {
     source: wave ? "wave" : "idle",
     pose,
-    left: relaxedHand(v(P.L_EL), v(P.L_WR), -1, new THREE.Vector3(-0.3, 0.2, 1)),
-    right: relaxedHand(v(P.R_EL), v(P.R_WR), 1),
+    left: relaxedHand(v(P.L_EL), v(P.L_WR), -1, restingPalm(-1)),
+    right: relaxedHand(v(P.R_EL), v(P.R_WR), 1, wave ? undefined : restingPalm(1)),
     headQuat: tilt.toArray(),
     face: { jaw: wave ? 0.25 : 0.05, smile: 1, browUp: wave ? 0.4 : 0, blinkL: blink, blinkR: blink },
   };
