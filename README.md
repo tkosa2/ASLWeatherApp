@@ -49,6 +49,10 @@ work too: *LA*, *NYC*, *SF*, *DC*, *PHILLY*. After a city the letters are the st
 
 You can sign to him at any time, also in the middle of a report. If he can't use what you signed, he goes back to where he was.
 
+When the app opens, the browser asks for your location, and Bruno starts with the weather in your city. A rough location
+(about a kilometer) goes to BigDataCloud for the city name and to Open-Meteo for the weather. If you say no, he waits for
+you to sign a city. A link with `?city=` skips this, and it can be turned off in settings.
+
 While he signs, a caption over him shows each sentence in English (turn it off in settings).
 
 The screen shows only your camera, your caption, the avatar with his caption, and the weather report. Everything else is behind the gear:

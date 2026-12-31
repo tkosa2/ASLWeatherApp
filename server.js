@@ -89,8 +89,9 @@ async function forecast(place, units) {
   return res.json();
 }
 
-async function getReport(city, units) {
-  const place = await findPlace(city);
+// where: a city to look up, or a place whose name and location are already known
+async function getReport(where, units) {
+  const place = typeof where === "string" ? await findPlace(where) : where;
   const wx = await forecast(place, units);
   const c = wx.current;
   const d = wx.daily;
@@ -312,6 +313,13 @@ const server = http.createServer(async (req, res) => {
       const city = (url.searchParams.get("city") || "").trim().slice(0, 100);
       const units = url.searchParams.get("units") === "C" ? "C" : "F";
       if (!city) throw httpError(400, "Please type a city.");
+      // The viewer's own city comes with its location, so there is nothing to look up.
+      if (url.searchParams.has("latitude")) {
+        const text = (key) => (url.searchParams.get(key) || "").trim().slice(0, 100);
+        const latitude = parseFloat(text("latitude")), longitude = parseFloat(text("longitude"));
+        if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) throw httpError(400, "Bad location.");
+        return sendJson(res, 200, await getReport({ name: city, admin1: text("region"), country: text("country"), latitude, longitude }, units));
+      }
       return sendJson(res, 200, await getReport(city, units));
     }
 

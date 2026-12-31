@@ -5,6 +5,7 @@ import { Listener } from "./js/listener.js";
 import { readAnswer } from "./js/city-from-signs.mjs";
 import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js";
 import { CHARACTERS, characterById } from "./js/characters.js";
+import { myCity } from "./js/my-city.mjs";
 import { resumePoint } from "./js/gaze.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +38,7 @@ let acting = null; // weather actions before signing: { queue: [kind], t, done }
 let weatherActions = []; // the actions that fit this report's weather
 let loading = null; // the report being fetched, so a newer request can replace it
 let problem = ""; // shown under the caption until the next thing happens
+let requested = false; // a report has been asked for since the page opened
 let interrupted = null; // what Bruno was doing when the viewer started signing: { phase, clock }
 const LOOK_TO_START = 1; // seconds of looking at Bruno before he starts
 const LOOK_TO_RESUME = 0.6;
@@ -315,10 +317,14 @@ $("search").addEventListener("submit", (e) => {
   getReport(city);
 });
 
+// city: a name to look up, or the viewer's own city from myCity()
 async function getReport(city) {
+  requested = true;
+  const own = typeof city === "object";
   const mine = (loading = {}); // a newer request replaces this one
   const progress = (msg, p) => { if (loading === mine) setLoading(true, msg, p); };
   const units = document.querySelector("[name=units]:checked").value;
+  const query = new URLSearchParams(own ? { ...city, city: city.name, units } : { city, units });
   problem = "";
   interrupted = null;
   stopActing();
@@ -328,7 +334,7 @@ async function getReport(city) {
   setPhase("idle", 0.4);
   progress("Checking the sky…", 0);
   try {
-    const wres = await fetch(`/api/weather?city=${encodeURIComponent(city)}&units=${units}`);
+    const wres = await fetch(`/api/weather?${query}`);
     const report = await wres.json();
     if (loading !== mine) return;
     if (!wres.ok) throw new Error(report.error || "Could not get the weather.");
@@ -354,7 +360,7 @@ async function getReport(city) {
     if (loading !== mine) return;
     loading = null;
     setLoading(false);
-    problem = err.message;
+    problem = own ? "" : err.message; // the viewer didn't ask for their own city, so just start without it
     const next = show ? "asked" : "idle";
     if (phase === "listening") interrupted = { phase: next, clock: 0 };
     else setPhase(next, 0.4);
@@ -420,6 +426,8 @@ $("showCaptions").addEventListener("change", (e) => {
   remember("captions", e.target.checked ? "1" : "0");
   showCaption();
 });
+$("startHere").checked = recall("startHere") !== "0";
+$("startHere").addEventListener("change", (e) => remember("startHere", e.target.checked ? "1" : "0"));
 $("showVideo").addEventListener("change", (e) => {
   pip.hidden = !e.target.checked;
   if (pip.hidden) pip.pause();
@@ -506,4 +514,7 @@ if (recall("camera") === "on") turnOnCamera();
 // Share links like /?city=Denver
 if (params.get("city")) {
   getReport(params.get("city"));
+} else if ($("startHere").checked) {
+  // Greet the viewer with their own city's weather, unless they have already asked for one or are signing.
+  myCity().then((city) => { if (city && !requested && phase === "idle") getReport(city); });
 }
