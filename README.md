@@ -44,7 +44,8 @@ Press **Turn on camera** once. After that there is nothing to press, and the cam
 3. He asks **DIFFERENT CITY YOU WANT?** and waits with folded arms. Sign another city, **AGAIN** / **REPEAT**, **YES** or **NO**.
 
 Cities in the US come first when a name is used in several places, unless a city elsewhere is far bigger (PARIS is Paris,
-France). Add the state or country to pick another one: *PARIS TEXAS*, *PORTLAND ME*, *BIRMINGHAM ENGLAND*. See `lib/find-city.js`.
+France). Add the state or country to pick another one: *PARIS TEXAS*, *PORTLAND ME*, *BIRMINGHAM ENGLAND*. Short names
+work too: *LA*, *NYC*, *SF*, *DC*, *PHILLY*. After a city the letters are the state (*NEW ORLEANS LA*). See `lib/find-city.js`.
 
 You can sign to him at any time, also in the middle of a report. If he can't use what you signed, he goes back to where he was.
 
