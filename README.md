@@ -48,7 +48,9 @@ France). Add the state or country to pick another one: *PARIS TEXAS*, *PORTLAND 
 
 You can sign to him at any time, also in the middle of a report. If he can't use what you signed, he goes back to where he was.
 
-The screen shows only your camera, your caption, the avatar and the weather report. Everything else is behind the gear:
+While he signs, a caption over him shows each sentence in English (turn it off in settings).
+
+The screen shows only your camera, your caption, the avatar with his caption, and the weather report. Everything else is behind the gear:
 who signs, typing a city (for use without a camera), units, speed, camera on/off, ASL gloss and English, and the original signer.
 Tapping the avatar starts a waiting report without eye contact.
 

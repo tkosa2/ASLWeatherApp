@@ -47,3 +47,16 @@ test("signs in ASL order, not English order", () => {
   const common = new Set(commonPieces());
   for (const p of [...pieces, ...QUESTION]) if (p !== "Seattle") assert.ok(common.has(p), `"${p}" should be pre-learnable`);
 });
+
+test("every signed sentence has its own English caption", () => {
+  const { buildEnglish, buildGloss, CONDITIONS } = require("../lib/weather-text");
+  for (const { codes } of [...CONDITIONS, { codes: [1234] }]) {
+    for (const feelsLike of [20, 60, 99]) for (const rainChance of [0, 40, 80]) for (const wind of [5, 40]) {
+      const r = { ...base, city: "St. Louis", feelsLike, rainChance, wind, condition: describeWeather(codes[0]) };
+      const english = buildEnglish(r), gloss = buildGloss(r);
+      assert.equal(english.length, gloss.length, JSON.stringify([english, gloss]));
+      const at = gloss.findIndex((s) => s[0] === "rain" && s[1] === "chance");
+      if (at >= 0) assert.match(english[at], /Chance of rain/);
+    }
+  }
+});
