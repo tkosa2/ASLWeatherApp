@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { describeWeather, buildScript, buildPieces, glossText, commonPieces, QUESTION } = require("./lib/weather-text");
+const { findCity } = require("./lib/find-city");
 
 const envOverrides = [];
 loadEnv(path.join(__dirname, ".env"));
@@ -56,40 +57,19 @@ function maskKey(key) {
   return key.length > 14 ? `${key.slice(0, 10)}…${key.slice(-4)} (${key.length} characters)` : `(${key.length} characters)`;
 }
 
-async function geocode(city) {
+async function geocode(name, country) {
   const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
-  url.searchParams.set("name", city);
-  url.searchParams.set("count", "1");
+  url.searchParams.set("name", name);
+  url.searchParams.set("count", country ? "20" : "50");
   url.searchParams.set("language", "en");
+  if (country) url.searchParams.set("countryCode", country);
   const res = await fetch(url);
   if (!res.ok) throw httpError(502, `Geocoding failed (${res.status})`);
-  const data = await res.json();
-  const place = data.results && data.results[0];
-  if (!place) throw httpError(404, `Could not find a city called "${city}".`);
-  return place;
+  return (await res.json()).results || [];
 }
 
-// Words people sign or type around a city name ("hey, how about Las Vegas?").
-const NOT_CITY = new Set(("hey hi hello how about what whats what's is the in at for of to a an and or today now tomorrow " +
-  "tonight please tell me show you i want know like weather forecast temperature there here it its can could do does " +
-  "will would going be outside city question wh-q ix pro check um uh so ok okay yes no thanks thank").split(" "));
-
-// Finds the city in free text. Tries the whole text first, then without filler words,
-// then shorter runs of words (longest first) until the geocoder recognizes one.
 async function findPlace(text) {
-  const tried = new Set();
-  const attempt = async (q) => {
-    q = q.trim();
-    if (!q || tried.has(q.toLowerCase()) || tried.size >= 8) return null;
-    tried.add(q.toLowerCase());
-    try { return await geocode(q); } catch (e) { if (e.status === 404) return null; throw e; }
-  };
-  const words = text.replace(/[^\p{L}\p{N}\s'.-]/gu, " ").split(/\s+/).filter(Boolean);
-  const kept = words.filter((w) => !NOT_CITY.has(w.toLowerCase().replace(/[.']/g, "")));
-  let place = (await attempt(text)) || (await attempt(kept.join(" ")));
-  for (let n = Math.min(3, kept.length - 1); !place && n >= 1; n--) {
-    for (let i = kept.length - n; !place && i >= 0; i--) place = await attempt(kept.slice(i, i + n).join(" "));
-  }
+  const place = await findCity(text, geocode);
   if (!place) throw httpError(404, `Could not find a city in "${text}". Try just the city name.`);
   return place;
 }

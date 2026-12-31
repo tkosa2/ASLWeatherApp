@@ -16,6 +16,11 @@ const OTHER = new Set(["different", "another"]);
 const WITH_REPEAT = new Set(["that", "this", "sign", "say", "see", "one", "once", "more", "time", "could", "would"]);
 const WITH_OTHER = new Set(["one", "would"]);
 
+// States whose short name is also a filler word, and names that end in "City".
+const STATE_FILLER = new Set(["in", "me", "hi", "ok", "or"]);
+const CITY_CITIES = new Set(["kansas", "oklahoma", "mexico", "lake", "jersey", "panama", "quebec", "carson", "rapid", "sioux",
+  "iowa", "dodge", "garden", "ocean", "atlantic", "johnson", "bay", "park", "minh", "guatemala", "kuwait", "york"]);
+
 const plain = (w) => w.toLowerCase().replace(/[.'-]/g, "");
 
 // What the viewer meant: { kind: "repeat" | "yes" | "no" | "city" | "none", city }
@@ -37,15 +42,25 @@ export function readAnswer(text) {
 }
 
 export function cityFromSigns(text) {
-  const words = signWords(text).filter((w) => !FILLER.has(plain(w)));
-  return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ").trim();
+  const words = signWords(text);
+  const filler = (w) => FILLER.has(plain(w));
+  const kept = words.filter((w, i) => {
+    if (!filler(w)) return true;
+    const before = words[i - 1];
+    if (!before || filler(before)) return false;
+    // "Portland, OR" and "Kansas City": these belong to the name when they come right after it.
+    return (i === words.length - 1 && STATE_FILLER.has(plain(w))) || (plain(w) === "city" && CITY_CITIES.has(plain(before)));
+  });
+  return kept.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ").trim();
 }
 
 function signWords(text) {
   return String(text || "")
     .replace(/fs-/gi, "")
-    // fingerspelled letters "S-E-A-T-T-L-E" or "S E A T T L E" -> "SEATTLE"
-    .replace(/\b(?:[A-Za-z][-\s]){2,}[A-Za-z]\b/g, (m) => m.replace(/[-\s]/g, ""))
+    // fingerspelled letters "S-E-A-T-T-L-E" or "S E A T T L E" -> "SEATTLE", and a state "C-A" or "C A" -> "CA"
+    .replace(/\b(?:[A-Za-z]-)+[A-Za-z]\b/g, (m) => m.replace(/-/g, ""))
+    .replace(/\b(?:[A-Za-z]\s+){2,}[A-Za-z]\b/g, (m) => m.replace(/\s/g, ""))
+    .replace(/\b([A-Za-z])[\s.]+([A-Za-z])\W*$/, "$1$2")
     .replace(/[^A-Za-z\s'.-]/g, " ")
     .split(/\s+/)
     .filter(plain);
