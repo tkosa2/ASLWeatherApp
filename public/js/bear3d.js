@@ -60,7 +60,7 @@ export class BearStage {
     this._buildBear();
     this.setWeather(null);
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
   // Fur that belongs to the bear, kept in a list so slower computers can draw fewer shells.
