@@ -139,6 +139,21 @@ so his signing is as good as the tracking: clear handshapes and movement usually
 or overlapping hands can be rough. Use **Show the original Sign-Speak signer** to check. The tracking model (about 14 MB)
 downloads from Google's servers the first time.
 
+## Put it on Azure
+
+`azure/azuredeploy.json` creates a small Linux web app (Node.js 24) and the plan it runs on. It does not contain
+the app's code or your Sign-Speak key.
+
+1. In the [Azure portal](https://portal.azure.com/#create/Microsoft.Template), open **Deploy a custom template**,
+   choose **Build your own template in the editor**, press **Load file**, pick `azure/azuredeploy.json` and press **Save**.
+2. Create a new resource group, paste your Sign-Speak key, choose a plan size, then **Review + create** and **Create**.
+3. Open the new web app, go to **Deployment Center**, choose **GitHub**, this repository and `main`, keep
+   **User-assigned identity**, and press **Save**. Azure adds a workflow file to `main` that deploys every push.
+
+Learned signs are saved in `/home/data/signs`, outside the code folder, so they survive restarts. The library starts
+empty on Azure. The site is public: anyone with the link can use your Sign-Speak credits. To stop paying for the B1
+plan, delete the resource group; stopping the web app is not enough.
+
 ## Tests
 
 ```bash
