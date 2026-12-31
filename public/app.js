@@ -1,5 +1,5 @@
 import { BearStage, idleFrame, attentiveFrame, foldedFrame, asQuestion } from "./js/bear3d.js";
-import { frameAt, lerpFrame, stitch } from "./js/tracker.js";
+import { frameAt, lerpFrame, stitch, practicing } from "./js/tracker.js";
 import { learnPieces } from "./js/library.js";
 import { Listener } from "./js/listener.js";
 import { readAnswer } from "./js/city-from-signs.mjs";
@@ -45,12 +45,15 @@ const LOOK_TO_START = 1; // seconds of looking at Bruno before he starts
 const LOOK_TO_RESUME = 0.6;
 const AWAY_TO_PAUSE = 2; // seconds of being turned away before he stops and waits
 const EYE_CONTACT = 1; // Bruno's own eye contact before HELLO and after the question
+const PRACTICE_FRAME_MS = 200;
 const IDLE_GAP = 4; // seconds of rest between repeats of the weather actions while waiting
 
 // ---------- Animation loop ----------
 let last = performance.now();
 let idleT = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
+  if (practicing && now - last < PRACTICE_FRAME_MS) return; // leave the graphics card to the practicing
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   let frame = nextFrame(dt);
@@ -65,7 +68,6 @@ function loop(now) {
   // Sunglasses would hide his eyes, so they go up on his head while he is talking to the viewer.
   stage.liftSunglasses(["greeting", "signing", "paused", "asking", "asked", "listening"].includes(phase), dt);
   stage.render(dt);
-  requestAnimationFrame(loop);
 }
 
 // Moves Bruno along by dt seconds and returns his pose.

@@ -74,10 +74,20 @@ async function seek(video, t) {
 }
 
 let lastTimestamp = 0;
+export let practicing = false; // true while getting ready to track or tracking a video, which needs most of the graphics card
 
 // Track a whole video. onProgress(0..1) is called as frames are processed.
 export async function trackVideo(videoUrl, onProgress = () => {}) {
-  const landmarker = await loadTracker();
+  practicing = true;
+  try {
+    const landmarker = await loadTracker();
+    return await trackFrames(landmarker, videoUrl, onProgress);
+  } finally {
+    practicing = false;
+  }
+}
+
+async function trackFrames(landmarker, videoUrl, onProgress) {
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
