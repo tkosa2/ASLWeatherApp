@@ -15,6 +15,9 @@ const PLACES = [
   ["Kansas City", "Missouri", "United States", "US", 508090], ["Kansas", "Oklahoma", "United States", "US", 802],
   ["Washington", "Utah", "United States", "US", 27993], ["Washington D.C.", "District of Columbia", "United States", "US", 689545], ["New York", "New York", "United States", "US", 8804190],
   ["Saint Paul", "Minnesota", "United States", "US", 311527], ["Las Vegas", "Nevada", "United States", "US", 641903],
+  ["Los Angeles", "California", "United States", "US", 3820914], ["La Plata", "Buenos Aires", "Argentina", "AR", 694167],
+  ["New Orleans", "Louisiana", "United States", "US", 383997], ["San Diego", "California", "United States", "US", 1386932],
+  ["Sioux Falls", "South Dakota", "United States", "US", 192517], ["Philadelphia", "Pennsylvania", "United States", "US", 1603797],
   ["Seattle", "Washington", "United States", "US", 780995], ["St Louis", "Missouri", "United States", "US", 279695],
   ["Saint Louis", "Michigan", "United States", "US", 7482],
   ["Ho Chi Minh City", "Ho Chi Minh", "Vietnam", "VN", 8993082], ["Athens", "Georgia", "United States", "US", 127315],
@@ -37,6 +40,12 @@ for (const [text, want] of [
   ["Toronto Canada", "Toronto, Ontario"], ["Oaxaca Mexico", "Oaxaca City, Oaxaca"], ["Kansas City", "Kansas City, Missouri"],
   ["Washington DC", "Washington D.C., District of Columbia"], ["New York City", "New York, New York"], ["St. Paul", "Saint Paul, Minnesota"], ["Washington", "Washington D.C., District of Columbia"],
   ["hey, how about Las Vegas?", "Las Vegas, Nevada"], ["Ho Chi Minh", "Ho Chi Minh City, Ho Chi Minh"], ["Narnia", null],
+  // Short names, and the same letters as a state
+  ["LA", "Los Angeles, California"], ["L.A.", "Los Angeles, California"], ["L A", "Los Angeles, California"], ["LA, CA", "Los Angeles, California"],
+  ["LA California", "Los Angeles, California"], ["weather in LA?", "Los Angeles, California"], ["La Plata", "La Plata, Buenos Aires"],
+  ["New Orleans, LA", "New Orleans, Louisiana"], ["Nowhere, LA", null], ["NOLA", "New Orleans, Louisiana"], ["NYC", "New York, New York"],
+  ["SF", "San Francisco, California"], ["SD", "San Diego, California"], ["Sioux Falls SD", "Sioux Falls, South Dakota"],
+  ["DC", "Washington D.C., District of Columbia"], ["Vegas", "Las Vegas, Nevada"], ["Philly", "Philadelphia, Pennsylvania"], ["STL", "St Louis, Missouri"],
   // Punctuation, as Sign-Speak writes it
   ["Seattle.", "Seattle, Washington"], ["Seattle?", "Seattle, Washington"], ["Weather in Seattle.", "Seattle, Washington"],
   ["San Francisco, CA.", "San Francisco, California"], ["San Francisco, C.A.", "San Francisco, California"],
@@ -50,6 +59,9 @@ test("captions with a period find their city", async () => {
   for (const [caption, want] of [
     ["Seattle.", "Seattle, Washington"], ["WEATHER SEATTLE.", "Seattle, Washington"], ["What's the weather in Seattle?", "Seattle, Washington"],
     ["San Francisco, CA.", "San Francisco, California"], ["St. Louis.", "St Louis, Missouri"], ["Kansas City.", "Kansas City, Missouri"],
+    ["LA", "Los Angeles, California"], ["LA.", "Los Angeles, California"], ["La.", "Los Angeles, California"], ["L-A", "Los Angeles, California"],
+    ["L.A.", "Los Angeles, California"], ["What's the weather in LA?", "Los Angeles, California"], ["Yes, LA.", "Los Angeles, California"],
+    ["New Orleans, LA.", "New Orleans, Louisiana"], ["N-Y-C", "New York, New York"], ["D.C.", "Washington D.C., District of Columbia"],
   ]) {
     const { kind, city } = readAnswer(caption);
     assert.equal(kind, "city", caption);
