@@ -7,6 +7,7 @@ import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js"
 import { CHARACTERS, characterById } from "./js/characters.js";
 import { startCity } from "./js/my-city.mjs";
 import { resumePoint } from "./js/gaze.mjs";
+import { fetchReport } from "./js/weather.mjs";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = { sun: "☀️", partly: "⛅", cloud: "☁️", fog: "🌫️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -334,10 +335,8 @@ async function getReport(city) {
   setPhase("idle", 0.4);
   progress("Checking the sky…", 0);
   try {
-    const wres = await fetch(`/api/weather?${query}`);
-    const report = await wres.json();
+    const report = await fetchReport(query);
     if (loading !== mine) return;
-    if (!wres.ok) throw new Error(report.error || "Could not get the weather.");
     renderCard(report);
     show = null; // from here on, the old signing no longer matches the report on screen
 
