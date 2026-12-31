@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const { findCity } = require("../lib/find-city");
 
 // A small copy of how Open-Meteo searches: the typed text matches the start of a name, and text after a
-// comma has to be the exact region or country.
+// comma has to be the exact region or country. Like the real one, it finds nothing for "Seattle.".
 const PLACES = [
   ["San Francisco Cajonos", "Oaxaca", "Mexico", "MX", 268], ["San Francisco Coacalco", "México", "Mexico", "MX", 277959],
   ["San Francisco", "California", "United States", "US", 827526], ["San Francisco", "Caraga", "Philippines", "PH", 79718],
@@ -15,12 +15,14 @@ const PLACES = [
   ["Kansas City", "Missouri", "United States", "US", 508090], ["Kansas", "Oklahoma", "United States", "US", 802],
   ["Washington", "Utah", "United States", "US", 27993], ["Washington D.C.", "District of Columbia", "United States", "US", 689545], ["New York", "New York", "United States", "US", 8804190],
   ["Saint Paul", "Minnesota", "United States", "US", 311527], ["Las Vegas", "Nevada", "United States", "US", 641903],
+  ["Seattle", "Washington", "United States", "US", 780995], ["St Louis", "Missouri", "United States", "US", 279695],
+  ["Saint Louis", "Michigan", "United States", "US", 7482],
   ["Ho Chi Minh City", "Ho Chi Minh", "Vietnam", "VN", 8993082], ["Athens", "Georgia", "United States", "US", 127315],
 ].map(([name, admin1, country, country_code, population]) => ({ name, admin1, country, country_code, population }));
 
 const search = async (query, code) => {
   const [name, where] = query.toLowerCase().split(", ");
-  return PLACES.filter((p) => p.name.toLowerCase().startsWith(name.replace(/^st\.? /, "saint ")) && (!code || p.country_code === code)
+  return PLACES.filter((p) => p.name.toLowerCase().startsWith(name) && (!code || p.country_code === code)
     && (!where || [p.admin1, p.country].some((r) => r.toLowerCase() === where)));
 };
 const find = async (text) => { const p = await findCity(text, search); return p && `${p.name}, ${p.admin1}`; };
@@ -35,4 +37,22 @@ for (const [text, want] of [
   ["Toronto Canada", "Toronto, Ontario"], ["Oaxaca Mexico", "Oaxaca City, Oaxaca"], ["Kansas City", "Kansas City, Missouri"],
   ["Washington DC", "Washington D.C., District of Columbia"], ["New York City", "New York, New York"], ["St. Paul", "Saint Paul, Minnesota"], ["Washington", "Washington D.C., District of Columbia"],
   ["hey, how about Las Vegas?", "Las Vegas, Nevada"], ["Ho Chi Minh", "Ho Chi Minh City, Ho Chi Minh"], ["Narnia", null],
+  // Punctuation, as Sign-Speak writes it
+  ["Seattle.", "Seattle, Washington"], ["Seattle?", "Seattle, Washington"], ["Weather in Seattle.", "Seattle, Washington"],
+  ["San Francisco, CA.", "San Francisco, California"], ["San Francisco, C.A.", "San Francisco, California"],
+  ["Las Vegas. Nevada.", "Las Vegas, Nevada"], ["Washington, D.C.", "Washington D.C., District of Columbia"], ["Portland, OR.", "Portland, Oregon"],
+  ["St. Louis.", "St Louis, Missouri"], ["Saint Louis", "St Louis, Missouri"], ["St. Louis, MO", "St Louis, Missouri"], ["Saint Paul.", "Saint Paul, Minnesota"],
 ]) test(`"${text}" finds ${want}`, async () => assert.equal(await find(text), want));
+
+// The same path the camera takes: the caption, then what the browser sends, then the search.
+test("captions with a period find their city", async () => {
+  const { readAnswer } = await import("../public/js/city-from-signs.mjs");
+  for (const [caption, want] of [
+    ["Seattle.", "Seattle, Washington"], ["WEATHER SEATTLE.", "Seattle, Washington"], ["What's the weather in Seattle?", "Seattle, Washington"],
+    ["San Francisco, CA.", "San Francisco, California"], ["St. Louis.", "St Louis, Missouri"], ["Kansas City.", "Kansas City, Missouri"],
+  ]) {
+    const { kind, city } = readAnswer(caption);
+    assert.equal(kind, "city", caption);
+    assert.equal(await find(city), want, caption);
+  }
+});
