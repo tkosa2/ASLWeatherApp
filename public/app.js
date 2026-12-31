@@ -5,7 +5,7 @@ import { Listener } from "./js/listener.js";
 import { readAnswer } from "./js/city-from-signs.mjs";
 import { actionsForWeather, actionFrame, actionDuration } from "./js/actions.js";
 import { CHARACTERS, characterById } from "./js/characters.js";
-import { myCity } from "./js/my-city.mjs";
+import { startCity } from "./js/my-city.mjs";
 import { resumePoint } from "./js/gaze.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -317,7 +317,7 @@ $("search").addEventListener("submit", (e) => {
   getReport(city);
 });
 
-// city: a name to look up, or the viewer's own city from myCity()
+// city: a name to look up, or the viewer's own city from startCity()
 async function getReport(city) {
   requested = true;
   const own = typeof city === "object";
@@ -515,6 +515,6 @@ if (recall("camera") === "on") turnOnCamera();
 if (params.get("city")) {
   getReport(params.get("city"));
 } else if ($("startHere").checked) {
-  // Greet the viewer with their own city's weather, unless they have already asked for one or are signing.
-  myCity().then((city) => { if (city && !requested && phase === "idle") getReport(city); });
+  // Greet the viewer with their own city's weather (or Los Angeles), unless they have already asked for one or are signing.
+  startCity().then((city) => { if (!requested && phase === "idle") getReport(city); });
 }
