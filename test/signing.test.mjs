@@ -24,7 +24,7 @@ test("raising a hand and moving it starts, lowering it stops", () => {
   assert.equal(events[0].at, 1); // from when the hand came up, not when it was noticed
   assert.ok(events[0].t <= 1.4, `noticed at ${events[0].t}`);
   assert.equal(events[1].at, 3.9);
-  assert.ok(events[1].t <= 5);
+  assert.ok(events[1].t <= 5.3);
 });
 
 test("a hand at rest, on the chin or in the lap, is not signing", () => {
@@ -41,8 +41,24 @@ test("signing to someone else is ignored, but looking away mid-sign is fine", ()
 test("a blurred moment or a held sign doesn't end it, holding still for long does", () => {
   const d = new SigningDetector();
   assert.deepEqual(run(d, 0, 4, (t) => (t >= 2 && t < 2.6 ? [] : [wave(t)])).map((e) => e.type), ["start"]);
-  assert.deepEqual(run(d, 4, 5, () => [hand(0.4, 0.6)]), []);
-  assert.deepEqual(run(d, 5, 7, () => [hand(0.4, 0.6)]).map((e) => e.type), ["stop"]);
+  assert.deepEqual(run(d, 4, 6, () => [hand(0.4, 0.6)]), []);
+  assert.deepEqual(run(d, 6, 8, () => [hand(0.4, 0.6)]).map((e) => e.type), ["stop"]);
+});
+
+test("looking down at the caption doesn't stop it, or keep the next sign from starting", () => {
+  const looking = (t) => t < 1.5 || t >= 6;
+  const d = new SigningDetector();
+  assert.deepEqual(run(d, 0, 6, (t) => (t >= 1 ? [wave(t)] : []), looking).map((e) => e.type), ["start"]);
+  // Hands down, then up again two seconds after last facing the screen
+  const next = run(d, 6, 14, (t) => (t < 6.5 || t >= 9 ? [wave(t)] : []), (t) => t < 7);
+  assert.deepEqual(next.map((e) => e.type), ["stop", "start"]);
+});
+
+test("small finger movements keep it going", () => {
+  const d = new SigningDetector();
+  run(d, 0, 2, (t) => [wave(t)]);
+  const spelling = (t) => [hand(0.4, 0.6).map((p, i) => ({ x: p.x, y: p.y + (i > 4 && Math.floor(t * 2) % 2 ? 0.05 : 0) }))];
+  assert.deepEqual(run(d, 2, 12, spelling), []);
 });
 
 test("the tape plays from before signing was noticed, at normal speed, and forgets the rest", () => {

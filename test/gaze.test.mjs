@@ -13,8 +13,8 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 0.5, `${a} is not close to ${
 test("facing the screen counts, turning away or looking at your lap doesn't", () => {
   assert.equal(isFacing(readGaze(head(0, 0))), true);
   assert.equal(isFacing(readGaze(head(0, -20))), true); // screen below the camera
-  assert.equal(isFacing(readGaze(head(45, 0))), false);
-  assert.equal(isFacing(readGaze(head(-45, 0))), false);
+  assert.equal(isFacing(readGaze(head(60, 0))), false);
+  assert.equal(isFacing(readGaze(head(-60, 0))), false);
   assert.equal(isFacing(readGaze(head(0, -50))), false);
   assert.equal(isFacing(null), false);
 });
@@ -24,15 +24,14 @@ test("sitting off to one side still counts when the face points at the camera", 
   near(g.yaw, 0);
 });
 
-test("eyes add to the head direction, except during a blink", () => {
-  const left = { eyeLookOutLeft: 0.9, eyeLookInRight: 0.9 };
-  assert.equal(isFacing(readGaze(head(0, 0), left)), false);
-  assert.equal(isFacing(readGaze(head(-25, 0), left)), true); // head turned right, eyes back on Bruno
-  near(readGaze(head(0, 0), { ...left, eyeBlinkLeft: 1, eyeBlinkRight: 1 }).yaw, 0);
+test("glancing at the caption or the report still counts", () => {
+  for (const [yaw, pitch] of [[0, -35], [25, -30], [-30, -10], [0, 20]]) {
+    assert.equal(isFacing(readGaze(head(yaw, pitch))), true, `${yaw}, ${pitch}`);
+  }
 });
 
 test("limits are wider once the viewer is already looking", () => {
-  const edge = readGaze(head(26, 0));
+  const edge = readGaze(head(40, 0));
   assert.equal(isFacing(edge, false), false);
   assert.equal(isFacing(edge, true), true);
 });

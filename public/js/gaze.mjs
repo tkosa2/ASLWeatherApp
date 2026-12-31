@@ -1,6 +1,6 @@
 // Notices when the viewer looks at Bruno, so he can start signing on eye contact and wait when they look away.
 // The camera picture is checked in the browser with MediaPipe Face Landmarker and is never saved or uploaded.
-// This is an estimate of where the face and eyes point, not an exact eye tracker.
+// This is an estimate of where the head points, not an eye tracker.
 
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
 const HANDS_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
@@ -8,28 +8,20 @@ const WASM_URL = "/vendor/mediapipe/wasm";
 const CHECK_MS = 100;
 const DEG = 180 / Math.PI;
 
-// How far the eyes turn (degrees) when a MediaPipe eye-look score is 1.
-const EYE_YAW = 35;
-const EYE_PITCH = 28;
+// Limits in degrees from the camera, for where the head points. They are wide on purpose: glancing down at the
+// caption, at the report or at your own hands is still being in the conversation. Only turning away counts as away.
+const ENTER = { yaw: 35, up: 30, down: 42 };
+const STAY = { yaw: 45, up: 40, down: 48 };
 
-// Limits in degrees from the camera. The screen usually sits below the camera, so looking down is allowed
-// further than looking up. Once the viewer is looking, wider limits avoid flicker at the edge.
-const ENTER = { yaw: 22, up: 20, down: 32 };
-const STAY = { yaw: 30, up: 28, down: 40 };
-
-// Direction of the viewer's gaze relative to the camera: yaw + is the viewer's left, pitch + is up.
-// matrix: MediaPipe's 4x4 facial transformation (column-major). shapes: { eyeLookInLeft: 0..1, ... }
-export function readGaze(matrix, shapes = {}) {
+// Direction of the viewer's head relative to the camera: yaw + is the viewer's left, pitch + is up.
+// Eye movement is left out, because it only says which part of the screen they are looking at.
+// matrix: MediaPipe's 4x4 facial transformation (column-major).
+export function readGaze(matrix) {
   const [fx, fy, fz] = [matrix[8], matrix[9], matrix[10]]; // where the face points
   const [tx, ty, tz] = [matrix[12], matrix[13], matrix[14]]; // where the head is, camera at the origin
   const yaw = (Math.atan2(fx, fz) - Math.atan2(-tx, -tz)) * DEG;
   const pitch = (Math.atan2(fy, Math.hypot(fx, fz)) - Math.atan2(-ty, Math.hypot(tx, tz))) * DEG;
-  const s = (k) => shapes[k] || 0;
-  // Closed eyes say nothing about direction, so a blink falls back to the head alone.
-  if ((s("eyeBlinkLeft") + s("eyeBlinkRight")) / 2 > 0.6) return { yaw, pitch };
-  const eyeYaw = (s("eyeLookOutLeft") - s("eyeLookInLeft") + s("eyeLookInRight") - s("eyeLookOutRight")) / 2;
-  const eyePitch = (s("eyeLookUpLeft") + s("eyeLookUpRight") - s("eyeLookDownLeft") - s("eyeLookDownRight")) / 2;
-  return { yaw: yaw + eyeYaw * EYE_YAW, pitch: pitch + eyePitch * EYE_PITCH };
+  return { yaw, pitch };
 }
 
 export function isFacing(gaze, wasFacing = false) {
@@ -83,7 +75,7 @@ function loadModel(kind, url, options) {
   }
   return loading[kind];
 }
-const loadFace = () => loadModel("FaceLandmarker", MODEL_URL, { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+const loadFace = () => loadModel("FaceLandmarker", MODEL_URL, { numFaces: 1, outputFacialTransformationMatrixes: true });
 const loadHands = () => loadModel("HandLandmarker", HANDS_URL, { numHands: 2 });
 
 export class GazeWatcher {
@@ -163,10 +155,7 @@ export class GazeWatcher {
       try {
         const res = face.detectForVideo(video, now);
         const matrix = res.facialTransformationMatrixes[0];
-        const shapes = res.faceBlendshapes[0];
-        this.gaze = matrix
-          ? readGaze(matrix.data, Object.fromEntries((shapes ? shapes.categories : []).map((c) => [c.categoryName, c.score])))
-          : null;
+        this.gaze = matrix ? readGaze(matrix.data) : null;
         if (handFinder) hands = handFinder.detectForVideo(video, now).landmarks;
       } catch (err) {
         this.stop();

@@ -4,11 +4,12 @@
 // All times are in seconds. Hand speed is in hand lengths (wrist to middle knuckle) per second.
 export const LIMITS = {
   raised: 0.92, // a hand counts when its middle is above this line (0 is the top of the picture, 1 the bottom)
-  moving: 0.9, // slower than this is a hand held still
+  moving: 0.9, // a hand has to move this fast to begin signing
+  held: 0.4, // once signing, slower than this is a hand held still (fingerspelling moves little)
   start: 0.2, // how long a hand must be up and moving before it counts as signing
-  looked: 1, // signing must begin within this long of looking at the avatar
-  down: 0.9, // hands away this long: finished
-  still: 1.8, // hands up but not moving this long: finished
+  looked: 3, // signing must begin within this long of facing the screen. After that, only the hands matter
+  down: 1.3, // hands away this long: finished
+  still: 3, // hands up but not moving this long: finished
   longest: 30,
 };
 
@@ -33,7 +34,7 @@ export class SigningDetector {
   update(t, hands, looking) {
     const up = hands.filter((h) => middle(h).y < LIMITS.raised);
     const dt = this.prev ? t - this.prev.t : 0;
-    const moving = dt > 0 && up.some((h) => this._speed(h, dt) > LIMITS.moving);
+    const moving = dt > 0 && up.some((h) => this._speed(h, dt) > (this.signing ? LIMITS.held : LIMITS.moving));
     this.prev = { t, hands: up };
     if (looking) this.lastLook = t;
     if (up.length) {

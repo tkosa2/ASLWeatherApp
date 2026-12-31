@@ -39,7 +39,7 @@ Press **Turn on camera** once. After that there is nothing to press, and the cam
 
 1. Look at Bruno and sign or fingerspell a city (for example *WEATHER SEATTLE*). He puts his paws down and watches you.
    Your words appear under your camera while you sign, then the finished text.
-2. He acts out the weather, looks back at you, and signs the report. Look away for about a second and he waits, then
+2. He acts out the weather, looks back at you, and signs the report. Turn away for about two seconds and he waits, then
    repeats the sentence you missed.
 3. He asks **DIFFERENT CITY YOU WANT?** and waits with folded arms. Sign another city, **AGAIN** / **REPEAT**, **YES** or **NO**.
 
@@ -54,13 +54,14 @@ Tapping the avatar starts a waiting report without eye contact.
 
 ### What happens to the video
 
-- `public/js/gaze.mjs` (where you look) and `public/js/signing.mjs` (are your hands up and moving) run in the browser with
+- `public/js/gaze.mjs` (is your head turned to the screen) and `public/js/signing.mjs` (are your hands up and moving) run in the browser with
   MediaPipe. They don't save or send video.
-- When you look at the avatar and start signing, `public/js/listener.js` sends that stretch to Sign-Speak's real-time
-  **IRIS 5** recognition, and stops about a second after your hands go down. In between, the connection only carries a blank picture.
+- When you face the screen and start signing, `public/js/listener.js` sends that stretch to Sign-Speak's real-time
+  **IRIS 5** recognition, and stops when your hands have been down for
+  about a second, or held still for three. Where you look never stops it, so you can read your caption while you sign. In between, the connection only carries a blank picture.
 - Signing is noticed a moment after it starts, so the browser keeps the last second or so in memory and sends the video
   slightly late, from just before your hands came up. That way the first sign isn't cut off.
-- Any raised, moving hand while you look at the avatar counts as signing, so fixing your hair can send a few seconds too.
+- Any raised, moving hand while you face the screen counts as signing, so fixing your hair can send a few seconds too.
 - Sign-Speak bills recognition for the seconds that are read. Its own sign activity detection is billed for every connected
   minute, so the app doesn't use it.
 - The connection opens when you look at the screen, and closes after a minute without anyone looking or when the tab is hidden.
