@@ -12,6 +12,16 @@ test("finds the city in recognized signing", () => {
   assert.equal(cityFromSigns("hey how about las vegas"), "Las Vegas");
 });
 
+test("keeps the state that goes with a city", () => {
+  for (const t of ["SAN FRANCISCO, CA", "S-A-N F-R-A-N-C-I-S-C-O C-A", "San Francisco, C A", "weather San Francisco, C.A."]) {
+    assert.equal(cityFromSigns(t), "San Francisco Ca", t);
+  }
+  assert.equal(cityFromSigns("WEATHER PORTLAND, OR"), "Portland Or");
+  assert.equal(cityFromSigns("what's the weather in Portland"), "Portland");
+  assert.equal(cityFromSigns("KANSAS CITY"), "Kansas City");
+  assert.equal(cityFromSigns("city Denver"), "Denver");
+});
+
 test("AGAIN and REPEAT ask for the same report", () => {
   for (const t of ["AGAIN", "Repeat.", "again please", "Can you repeat that?", "Sign it again.", "one more time", "NO, AGAIN"]) {
     assert.equal(readAnswer(t).kind, "repeat", t);
