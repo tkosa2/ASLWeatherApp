@@ -156,6 +156,13 @@ Learned signs are saved in `/home/data/signs`, outside the code folder, so they 
 empty on Azure. The site is public: anyone with the link can use your Sign-Speak credits. To stop paying for the B1
 plan, delete the resource group; stopping the web app is not enough.
 
+### If Azure says you have no App Service quota
+
+Load `azure/container-app.json` in step 1 instead. It uses Azure Container Apps, which has a separate quota, and puts the
+app online by itself, so skip Deployment Center. The app's address is under **Outputs** when the deployment finishes.
+The container downloads `main` from GitHub (so the repository must stay public) each time it starts. To pick up new
+code, restart the app's active revision. Learned signs are kept in an Azure Files share.
+
 ## Tests
 
 ```bash

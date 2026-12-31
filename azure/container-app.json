@@ -1,0 +1,128 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "ASL Weather on Azure Container Apps. Needs no App Service quota. The app downloads its own code from the public GitHub repository each time it starts."
+  },
+  "parameters": {
+    "signSpeakApiKey": {
+      "type": "securestring",
+      "minLength": 1,
+      "metadata": { "description": "Your Sign-Speak secret key. Typed in the portal and saved only as a secret of the container app." }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": { "description": "Azure region. Uses the resource group's region unless changed." }
+    }
+  },
+  "variables": {
+    "appName": "aslweather",
+    "environmentName": "aslweather-env",
+    "storageName": "[concat('aslw', uniqueString(resourceGroup().id))]",
+    "shareName": "signs",
+    "codeUrl": "https://codeload.github.com/tkosa2/ASLWeatherApp/tar.gz/refs/heads/main",
+    "startScript": "set -e; mkdir -p /app; cd /app; wget -qO /tmp/code.tgz \"$CODE_URL\"; tar xzf /tmp/code.tgz --strip-components=1; npm ci --omit=dev --no-audit --no-fund; exec node server.js"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('storageName')]",
+      "location": "[parameters('location')]",
+      "kind": "StorageV2",
+      "sku": { "name": "Standard_LRS" },
+      "properties": {
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": true
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+      "apiVersion": "2023-05-01",
+      "name": "[concat(variables('storageName'), '/default/', variables('shareName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
+      ],
+      "properties": { "shareQuota": 5 }
+    },
+    {
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('environmentName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "workloadProfiles": [
+          { "name": "Consumption", "workloadProfileType": "Consumption" }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.App/managedEnvironments/storages",
+      "apiVersion": "2024-03-01",
+      "name": "[concat(variables('environmentName'), '/signs')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.App/managedEnvironments', variables('environmentName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', variables('storageName'), 'default', variables('shareName'))]"
+      ],
+      "properties": {
+        "azureFile": {
+          "accountName": "[variables('storageName')]",
+          "accountKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageName')), '2023-05-01').keys[0].value]",
+          "shareName": "[variables('shareName')]",
+          "accessMode": "ReadWrite"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('appName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.App/managedEnvironments/storages', variables('environmentName'), 'signs')]"
+      ],
+      "properties": {
+        "environmentId": "[resourceId('Microsoft.App/managedEnvironments', variables('environmentName'))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": { "external": true, "targetPort": 3000, "allowInsecure": false },
+          "secrets": [
+            { "name": "sign-speak-api-key", "value": "[parameters('signSpeakApiKey')]" }
+          ]
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "web",
+              "image": "docker.io/library/node:24-alpine",
+              "command": ["/bin/sh", "-c"],
+              "args": ["[variables('startScript')]"],
+              "env": [
+                { "name": "CODE_URL", "value": "[variables('codeUrl')]" },
+                { "name": "PORT", "value": "3000" },
+                { "name": "SIGN_CACHE_DIR", "value": "/data/signs" },
+                { "name": "SIGN_SPEAK_API_KEY", "secretRef": "sign-speak-api-key" }
+              ],
+              "resources": { "cpu": "[json('0.25')]", "memory": "0.5Gi" },
+              "volumeMounts": [ { "volumeName": "signs", "mountPath": "/data/signs" } ]
+            }
+          ],
+          "volumes": [
+            { "name": "signs", "storageType": "AzureFile", "storageName": "signs" }
+          ],
+          "scale": { "minReplicas": 1, "maxReplicas": 1 }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "appUrl": {
+      "type": "string",
+      "value": "[concat('https://', reference(resourceId('Microsoft.App/containerApps', variables('appName')), '2024-03-01').configuration.ingress.fqdn)]"
+    }
+  }
+}
