@@ -76,7 +76,7 @@ export async function learnPieces(texts, onStatus = () => {}, name = "Bruno") {
   const untracked = infos.filter((i) => !i.track).length;
   let tracked = 0;
   await pool(infos, 1, async (info) => {
-    const label = info.track ? "Getting ready…" : `${name} is practicing "${info.text}" (${tracked + 1} of ${untracked})…`;
+    const label = info.track ? "Getting ready…" : `${name} is practicing "${info.text}" (${tracked + 1} of ${untracked}). Keep this tab in view…`;
     onStatus(label, 0.5 + 0.5 * (tracked / Math.max(1, untracked)));
     const piece = await loadPiece(info, (p) => onStatus(label, 0.5 + 0.5 * ((tracked + p) / Math.max(1, untracked))));
     if (!info.track) tracked++;
