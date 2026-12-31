@@ -1,0 +1,77 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "ASL Weather: one small Linux web app running Node.js 24. Deploy the code separately from the app's Deployment Center."
+  },
+  "parameters": {
+    "signSpeakApiKey": {
+      "type": "securestring",
+      "minLength": 1,
+      "metadata": { "description": "Your Sign-Speak secret key. Typed in the portal and saved only in the web app's settings." }
+    },
+    "planSize": {
+      "type": "string",
+      "defaultValue": "B1",
+      "allowedValues": ["B1", "F1"],
+      "metadata": { "description": "B1 is paid and always on. F1 is free, but sleeps when idle and has daily limits (60 CPU minutes, 165 MB sent)." }
+    },
+    "appName": {
+      "type": "string",
+      "defaultValue": "[concat('aslweather-', uniqueString(resourceGroup().id))]",
+      "minLength": 2,
+      "maxLength": 60,
+      "metadata": { "description": "Becomes the web address, https://<name>.azurewebsites.net, so it must be unique across Azure." }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": { "description": "Azure region. Uses the resource group's region unless changed." }
+    }
+  },
+  "variables": {
+    "planName": "[concat(parameters('appName'), '-plan')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('planName')]",
+      "location": "[parameters('location')]",
+      "kind": "linux",
+      "sku": { "name": "[parameters('planSize')]", "capacity": 1 },
+      "properties": { "reserved": true }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-12-01",
+      "name": "[parameters('appName')]",
+      "location": "[parameters('location')]",
+      "kind": "app,linux",
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', variables('planName'))]"
+      ],
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('planName'))]",
+        "httpsOnly": true,
+        "siteConfig": {
+          "linuxFxVersion": "NODE|24-lts",
+          "appCommandLine": "npm start",
+          "alwaysOn": "[not(equals(parameters('planSize'), 'F1'))]",
+          "ftpsState": "Disabled",
+          "minTlsVersion": "1.2",
+          "appSettings": [
+            { "name": "SIGN_SPEAK_API_KEY", "value": "[parameters('signSpeakApiKey')]" },
+            { "name": "SIGN_CACHE_DIR", "value": "/home/data/signs" }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "appUrl": {
+      "type": "string",
+      "value": "[concat('https://', reference(resourceId('Microsoft.Web/sites', parameters('appName')), '2023-12-01').defaultHostName)]"
+    }
+  }
+}
