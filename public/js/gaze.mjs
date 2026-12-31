@@ -3,6 +3,7 @@
 // This is an estimate of where the face and eyes point, not an exact eye tracker.
 
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
+const HANDS_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
 const WASM_URL = "/vendor/mediapipe/wasm";
 const CHECK_MS = 100;
 const DEG = 180 / Math.PI;
@@ -61,33 +62,35 @@ export function resumePoint(timeline, sentenceStarts, seconds) {
   return at;
 }
 
-let landmarkerPromise = null;
-function loadLandmarker() {
-  if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      const { FilesetResolver, FaceLandmarker } = await import("@mediapipe/tasks-vision");
-      const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
-      const create = (delegate) => FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: MODEL_URL, delegate },
+const loading = {};
+// Loads a MediaPipe model once. The next press tries again if it failed.
+function loadModel(kind, url, options) {
+  if (!loading[kind]) {
+    loading[kind] = (async () => {
+      const vision = await import("@mediapipe/tasks-vision");
+      const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
+      const create = (delegate) => vision[kind].createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: url, delegate },
         runningMode: "VIDEO",
-        numFaces: 1,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
+        ...options,
       });
       return create("GPU").catch((err) => {
-        console.warn("GPU face tracking unavailable, using CPU", err);
+        console.warn(`GPU unavailable for ${kind}, using CPU`, err);
         return create("CPU");
       });
     })();
-    landmarkerPromise.catch(() => { landmarkerPromise = null; }); // let the next press try again
+    loading[kind].catch(() => { delete loading[kind]; });
   }
-  return landmarkerPromise;
+  return loading[kind];
 }
+const loadFace = () => loadModel("FaceLandmarker", MODEL_URL, { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+const loadHands = () => loadModel("HandLandmarker", HANDS_URL, { numHands: 2 });
 
 export class GazeWatcher {
   // onChange() runs when the watcher turns on or off, or a face appears or disappears.
-  constructor({ onChange = () => {}, onError = () => {} } = {}) {
-    Object.assign(this, { onChange, onError });
+  // With hands: true it also finds the viewer's hands. onTick(now, hands) runs after every check.
+  constructor({ hands = false, onChange = () => {}, onError = () => {}, onTick = () => {} } = {}) {
+    Object.assign(this, { hands, onChange, onError, onTick });
     this.state = "off"; // off, starting, on
     this.faceSeen = false;
     this.facing = false;
@@ -118,7 +121,7 @@ export class GazeWatcher {
       video.muted = true;
       video.playsInline = true;
       video.srcObject = stream;
-      const [landmarker] = await Promise.all([loadLandmarker(), video.play()]);
+      const [face, hands] = await Promise.all([loadFace(), this.hands ? loadHands() : null, video.play()]);
       if (run !== this.run) return;
       stream.getVideoTracks()[0].addEventListener("ended", () => {
         if (run !== this.run) return;
@@ -128,7 +131,7 @@ export class GazeWatcher {
       this.state = "on";
       this.timer.reset();
       this.onChange();
-      this._watch(run, landmarker, video);
+      this._watch(run, face, hands, video);
     } catch (err) {
       if (run !== this.run) return;
       this.stop();
@@ -148,7 +151,7 @@ export class GazeWatcher {
     this.onChange();
   }
 
-  _watch(run, landmarker, video) {
+  _watch(run, face, handFinder, video) {
     let last = performance.now();
     const check = () => {
       if (run !== this.run) return;
@@ -156,13 +159,15 @@ export class GazeWatcher {
       // Cap the step so a tab that was in the background doesn't count that time.
       const dt = Math.min(0.3, (now - last) / 1000);
       last = now;
+      let hands = [];
       try {
-        const res = landmarker.detectForVideo(video, now);
+        const res = face.detectForVideo(video, now);
         const matrix = res.facialTransformationMatrixes[0];
         const shapes = res.faceBlendshapes[0];
         this.gaze = matrix
           ? readGaze(matrix.data, Object.fromEntries((shapes ? shapes.categories : []).map((c) => [c.categoryName, c.score])))
           : null;
+        if (handFinder) hands = handFinder.detectForVideo(video, now).landmarks;
       } catch (err) {
         this.stop();
         this.onError(err);
@@ -172,6 +177,7 @@ export class GazeWatcher {
       this.timer.update(this.facing, dt);
       const seen = Boolean(this.gaze);
       if (seen !== this.faceSeen) { this.faceSeen = seen; this.onChange(); }
+      this.onTick(now, hands);
       setTimeout(check, CHECK_MS);
     };
     check();

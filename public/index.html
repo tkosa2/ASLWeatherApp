@@ -8,67 +8,38 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>" />
 </head>
 <body>
-  <header class="top">
-    <h1>ASL Weather</h1>
-    <p class="tagline">Type or sign a city. <span data-signer>Bruno</span> signs today's weather in ASL.</p>
-  </header>
-
-  <form id="search" class="search" autocomplete="off">
-    <label class="sr-only" for="city">City</label>
-    <input id="city" name="city" type="text" placeholder="City, for example Seattle" required maxlength="100" />
-    <div class="units" role="radiogroup" aria-label="Units">
-      <label><input type="radio" name="units" value="F" checked /> °F</label>
-      <label><input type="radio" name="units" value="C" /> °C</label>
-    </div>
-    <button type="submit" id="go">Show me</button>
-    <button type="button" id="signBtn" class="sign-btn" aria-pressed="false">🤟 Sign a city</button>
-  </form>
-
-  <section class="live" id="live" hidden aria-label="Sign a city">
-    <video id="cam" class="cam" playsinline muted aria-label="Your camera"></video>
-    <div class="live-text">
-      <p class="live-status" id="liveStatus">Turning on the camera…</p>
-      <p class="live-caption" id="liveCaption" aria-live="polite"></p>
-      <p class="live-hint">Sign or fingerspell a city, like <b>WEATHER SEATTLE</b>. <span data-signer>Bruno</span> answers when you stop. Sign <b>AGAIN</b> or <b>REPEAT</b> to see the last report once more.</p>
-    </div>
-  </section>
+  <h1 class="sr-only">ASL Weather</h1>
+  <button type="button" id="gear" class="gear" aria-label="Settings" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1z"/></svg>
+  </button>
 
   <main class="stage">
-    <section class="bear-wrap" aria-label="ASL weather presenter">
-      <fieldset class="characters" id="characters">
-        <legend>Who should sign?</legend>
-      </fieldset>
-      <div class="bear-stage" id="stage">
-        <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
-        <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
-        <div class="caption" id="caption" hidden aria-live="polite"></div>
-        <div class="prompt" id="prompt" hidden>
-          <p id="promptText" aria-live="polite"></p>
-          <div class="prompt-buttons">
-            <button type="button" id="startBtn">▶ Start</button>
-            <button type="button" id="lookBtn">👀 Start when I look</button>
-            <button type="button" id="againBtn">↻ Sign again</button>
-            <button type="button" id="answerBtn">🤟 Sign my answer</button>
-          </div>
-        </div>
-        <div class="screen-msg" id="screenMsg">Hi! Pick a city and I will sign the weather.</div>
-        <div class="spinner" id="spinner" hidden>
-          <div class="dots"><i></i><i></i><i></i></div>
-          <span id="spinnerText">Getting ready to sign…</span>
-          <div class="bar" id="bar" hidden><span id="barFill"></span></div>
+    <section class="you" id="you" data-camera="off" aria-label="You">
+      <div class="cam-box">
+        <video id="cam" class="cam" playsinline muted aria-label="Your camera"></video>
+        <div class="cam-off" id="camOff">
+          <button type="button" id="camStart">Turn on camera</button>
+          <p>When you look at <span data-signer>Bruno</span> and sign, that part of the video goes to Sign-Speak to be read. The rest stays on this computer.</p>
         </div>
       </div>
-      <div class="controls" id="controls" hidden>
-        <button type="button" id="replay">↻ Sign again</button>
-        <button type="button" id="slower" aria-pressed="false">Slower</button>
-        <button type="button" id="normal" aria-pressed="true">Normal speed</button>
-        <button type="button" id="gazeBtn" aria-pressed="false">👀 Eye contact: off</button>
-        <button type="button" id="showVideo" aria-pressed="false">Show original signer</button>
+      <div class="said" id="said" data-state="empty">
+        <p class="said-label" id="saidLabel"></p>
+        <p class="said-text" id="saidText" aria-live="polite"></p>
       </div>
-      <p class="gaze-note">With eye contact on, <span data-signer>Bruno</span> starts when you look and waits when you look away. The eye contact check runs on this computer and doesn't save or send video.</p>
+      <p class="hint" id="hint" role="status"></p>
     </section>
 
-    <section class="card" id="card" hidden aria-live="polite">
+    <section class="bear-stage" id="stage" aria-label="ASL weather presenter">
+      <canvas id="bearCanvas" aria-label="3D bear signing the weather in ASL"></canvas>
+      <video id="signVideo" class="pip" playsinline muted hidden aria-label="Original Sign-Speak signing video"></video>
+      <div class="caption" id="caption" hidden></div>
+      <div class="spinner" id="spinner" hidden>
+        <span id="spinnerText">Getting ready to sign…</span>
+        <div class="bar"><span id="barFill"></span></div>
+      </div>
+    </section>
+
+    <section class="card" id="card" hidden aria-live="polite" aria-label="Weather report">
       <div class="weather-icon" id="icon" aria-hidden="true"></div>
       <h2 id="place"></h2>
       <p class="region" id="region"></p>
@@ -80,24 +51,64 @@
         <div><dt>Rain</dt><dd id="rain"></dd></div>
         <div><dt>Wind</dt><dd id="wind"></dd></div>
       </dl>
-      <div class="gloss-box">
-        <h3>What <span data-signer>Bruno</span> signs (ASL gloss)</h3>
+      <div class="gloss-box" id="glossBox" hidden>
+        <h3>ASL gloss</h3>
         <p id="gloss" class="gloss"></p>
-      </div>
-      <details class="script">
-        <summary>In English</summary>
+        <h3>English</h3>
         <p id="script"></p>
-      </details>
+      </div>
     </section>
   </main>
 
-  <p class="error" id="error" role="alert" hidden></p>
+  <dialog class="settings" id="settings" aria-labelledby="settingsTitle">
+    <header>
+      <h2 id="settingsTitle">Settings</h2>
+      <button type="button" id="settingsClose" class="plain" aria-label="Close settings">✕</button>
+    </header>
 
-  <footer>
-    <a href="/learn.html">Teach common signs</a> ·
-    Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-    ASL signing by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto the characters with <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
-  </footer>
+    <fieldset class="characters" id="characters">
+      <legend>Who should sign?</legend>
+    </fieldset>
+
+    <form id="search" autocomplete="off">
+      <label for="city">Type a city instead of signing it</label>
+      <div class="row">
+        <input id="city" name="city" type="text" placeholder="Seattle" required maxlength="100" />
+        <button type="submit" id="go">Show me</button>
+      </div>
+    </form>
+
+    <div class="row" id="reportButtons" hidden>
+      <button type="button" id="startBtn" class="second">Start signing now</button>
+      <button type="button" id="replay" class="second">Sign again</button>
+    </div>
+
+    <fieldset class="choices">
+      <legend>Temperature</legend>
+      <label><input type="radio" name="units" value="F" checked /> °F</label>
+      <label><input type="radio" name="units" value="C" /> °C</label>
+    </fieldset>
+    <fieldset class="choices">
+      <legend>Signing speed</legend>
+      <label><input type="radio" name="speed" value="1" checked /> Normal</label>
+      <label><input type="radio" name="speed" value="0.6" /> Slower</label>
+    </fieldset>
+
+    <fieldset class="checks">
+      <legend>Camera and screen</legend>
+      <label><input type="checkbox" id="camToggle" /> Camera on</label>
+      <label><input type="checkbox" id="pauseAway" checked /> Pause when I look away</label>
+      <label><input type="checkbox" id="showGloss" /> <span>Show what <span data-signer>Bruno</span> signs, in ASL gloss and English</span></label>
+      <label><input type="checkbox" id="showVideo" /> Show the original Sign-Speak signer</label>
+    </fieldset>
+
+    <p class="credits">
+      <a href="/learn.html">Teach common signs</a><br />
+      Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+      ASL by <a href="https://sign-speak.com/" target="_blank" rel="noopener">Sign-Speak</a>, tracked onto the characters with
+      <a href="https://ai.google.dev/edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a>.
+    </p>
+  </dialog>
 
   <script type="importmap">
     { "imports": { "three": "/vendor/three/three.module.js", "@mediapipe/tasks-vision": "/vendor/mediapipe/vision_bundle.mjs" } }

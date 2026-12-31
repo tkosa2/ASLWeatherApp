@@ -1,6 +1,6 @@
 # ASL Weather 🐻
 
-Type a city and **Bruno the bear** signs today's weather in American Sign Language.
+Sign or type a city and **Bruno the bear** signs today's weather in American Sign Language.
 
 - Weather comes from [Open-Meteo](https://open-meteo.com/) (free, no key needed).
 - The ASL signing video comes from the [Sign-Speak](https://sign-speak.com/) v1 avatar API (`POST /v1/sign/generations`).
@@ -33,44 +33,40 @@ npm start                   # http://localhost:3000
 
 Open `http://localhost:3000/?city=Denver` to jump straight to a city.
 
-## Eye contact
+## Talking with the avatar
 
-Bruno makes eye contact before he signs, like an ASL signer would: he acts out the weather, puts his paws down and
-looks at you for about a second, then signs HELLO.
+Press **Turn on camera** once. After that there is nothing to press, and the camera comes on by itself on later visits.
 
-- **▶ Start** begins the report without a camera.
-- **👀 Start when I look** uses your webcam. Bruno starts once you have looked at him for about a second. If you look
-  away for about a second he stops and waits, then repeats the sentence you missed when you look back.
-- If the **Sign a city** camera is already on, eye contact uses it too.
+1. Look at Bruno and sign or fingerspell a city (for example *WEATHER SEATTLE*). He puts his paws down and watches you.
+   Your words appear under your camera while you sign, then the finished text.
+2. He acts out the weather, looks back at you, and signs the report. Look away for about a second and he waits, then
+   repeats the sentence you missed.
+3. He asks **DIFFERENT CITY YOU WANT?** and waits with folded arms. Sign another city, **AGAIN** / **REPEAT**, **YES** or **NO**.
 
-`public/js/gaze.mjs` estimates where your face and eyes point with MediaPipe Face Landmarker. It runs in the browser,
-and the eye contact check doesn't save or send any video. It is a good guess, not exact: glasses, low light or a camera
-far from the screen can make it less reliable. The angle limits are at the top of that file, and the timings are at the
-top of `public/app.js`.
+You can sign to him at any time, also in the middle of a report. If he can't use what you signed, he goes back to where he was.
 
-## Sign a city to Bruno
+The screen shows only your camera, your caption, the avatar and the weather report. Everything else is behind the gear:
+who signs, typing a city (for use without a camera), units, speed, camera on/off, ASL gloss and English, and the original signer.
+Tapping the avatar starts a waiting report without eye contact.
 
-Press **🤟 Sign a city**, then sign or fingerspell a city (for example *WEATHER SEATTLE*) to your webcam.
-The webcam streams straight to Sign-Speak's real-time **IRIS 5** recognition over WebRTC:
+### What happens to the video
 
-- **Continuous mode** shows your words on screen as they lock in, while you are still signing.
-- **Sign activity detection** starts and stops recognition by itself, so there's nothing to press between questions.
-- When you stop, Bruno looks up the city and signs the weather from his saved signs.
+- `public/js/gaze.mjs` (where you look) and `public/js/signing.mjs` (are your hands up and moving) run in the browser with
+  MediaPipe. They don't save or send video.
+- When you look at the avatar and start signing, `public/js/listener.js` sends that stretch to Sign-Speak's real-time
+  **IRIS 5** recognition, and stops about a second after your hands go down. In between, the connection only carries a blank picture.
+- Signing is noticed a moment after it starts, so the browser keeps the last second or so in memory and sends the video
+  slightly late, from just before your hands came up. That way the first sign isn't cut off.
+- Any raised, moving hand while you look at the avatar counts as signing, so fixing your hair can send a few seconds too.
+- Sign-Speak bills recognition for the seconds that are read. Its own sign activity detection is billed for every connected
+  minute, so the app doesn't use it.
+- The connection opens when you look at the screen, and closes after a minute without anyone looking or when the tab is hidden.
 
-The server only hands the browser a short-lived client secret (`POST /v1/realtime/client_secrets`);
-your secret key never leaves the server. Uses `iris.5.glance` with `iris.5.glimpse` for quick interim
-captions; set `SIGN_SPEAK_SLR_MODEL=iris.5.view` or `iris.5.gaze` for higher accuracy at more delay.
+These are good guesses, not exact: glasses, low light or sitting far away can make them less reliable. The limits are at the
+top of `gaze.mjs` and `signing.mjs`.
 
-## After the report
-
-When the report ends, the signer asks a yes/no question, **DIFFERENT CITY YOU WANT?**, with raised eyebrows, then
-waits with folded arms. While live signing is on (**🤟 Sign a city** or **🤟 Sign my answer**), you can sign:
-
-- a city, to get its weather
-- **AGAIN** or **REPEAT**, to see the same report again (this works during the report too)
-- **YES** or **NO**
-
-Without the camera, type a city or press **Sign again**. The camera never connects to Sign-Speak until you press a button.
+The server only hands the browser a short-lived client secret (`POST /v1/realtime/client_secrets`); your secret key never
+leaves the server. Set `SIGN_SPEAK_SLR_MODEL=iris.5.view` or `iris.5.gaze` for higher accuracy at more delay.
 
 ## ASL, not English
 
@@ -87,7 +83,7 @@ order and grammar: time and topic first, no "is/the/a", topic before comment. Fo
 | Bring an umbrella. | UMBRELLA BRING. |
 
 Each gloss word is sent to Sign-Speak on its own, so Sign-Speak signs just that sign and Bruno
-performs them in ASL order. The card shows the gloss, with the English underneath.
+performs them in ASL order. Turn on the gloss and English in settings to see them on the card.
 The gloss rules are a starting point: have a fluent ASL signer review them.
 
 ## Bruno's sign library (why repeat reports are fast)
@@ -116,7 +112,7 @@ Delete `cache/signs/` to forget everything, or set `SIGN_CACHE_DIR` to keep the 
    a second with MediaPipe Holistic, matches each hand to the right wrist, fills short tracking gaps and
    smooths the motion. The track is uploaded with `PUT /api/signs/<key>.json`, so it is only done once.
 5. `public/js/bear3d.js` places every arm and finger joint of the bear at the tracked points each frame.
-   **Slower** slows Bruno down, and **Show original signer** shows each piece's Sign-Speak video in a
+   In settings, **Slower** slows Bruno down, and **Show the original Sign-Speak signer** shows each piece's Sign-Speak video in a
    corner to compare.
 
 The Sign-Speak key only lives on the server. Never put it in `public/` or commit `.env`.
@@ -129,14 +125,14 @@ The Sign-Speak key only lives on the server. Never put it in `public/` or commit
 | `SIGN_SPEAK_AVATAR` | `default-female` | Signer avatar, e.g. `default-female`, `default-male`, `v2-subject-1` |
 | `SIGN_SPEAK_MODEL` | `slg.3.md` | Sign generation model |
 | `SIGN_CACHE_DIR` | `cache/signs` | Where learned signs are saved |
-| `SIGN_SPEAK_SLR_MODEL` | `iris.5.glance` | Live recognition model for "Sign a city" (`iris.5.glance`, `view` or `gaze`) |
+| `SIGN_SPEAK_SLR_MODEL` | `iris.5.glance` | Live recognition model for your signing (`iris.5.glance`, `view` or `gaze`) |
 | `PORT` | `3000` | Port for the web server |
 
 ### About the avatar
 
 Sign-Speak's API returns a video of a human signer, not animation data. Bruno copies that signer's motion,
 so his signing is as good as the tracking: clear handshapes and movement usually come through well, but fast
-or overlapping hands can be rough. Use **Show original signer** to check. The tracking model (about 14 MB)
+or overlapping hands can be rough. Use **Show the original Sign-Speak signer** to check. The tracking model (about 14 MB)
 downloads from Google's servers the first time.
 
 ## Tests

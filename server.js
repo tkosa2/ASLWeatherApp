@@ -19,7 +19,7 @@ const SIGN_SPEAK_BASE = (process.env.SIGN_SPEAK_API_BASE || "https://api.sign-sp
 const LEGACY_SIGNER = /^(FE)?MALE$/i.test(process.env.SIGN_SPEAK_MODEL || "") ? process.env.SIGN_SPEAK_MODEL.toLowerCase() : null;
 const SIGN_MODEL = LEGACY_SIGNER || !process.env.SIGN_SPEAK_MODEL ? "slg.3.md" : process.env.SIGN_SPEAK_MODEL;
 const SIGN_AVATAR = process.env.SIGN_SPEAK_AVATAR || `default-${LEGACY_SIGNER || "female"}`;
-// Live sign recognition (IRIS 5) for "sign a city to Bruno"
+// Live sign recognition (IRIS 5) for signing to Bruno
 const SLR_MODEL = process.env.SIGN_SPEAK_SLR_MODEL || "iris.5.glance";
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Browser libraries served straight from node_modules
@@ -179,7 +179,7 @@ async function createRealtimeSession() {
     headers: {
       Authorization: `Bearer ${SIGN_SPEAK_KEY}`,
       "Content-Type": "application/json",
-      "Sign-Speak-Beta": "slr-continuous, sign-activity-detection",
+      "Sign-Speak-Beta": "slr-continuous",
     },
     body: JSON.stringify({
       session: {
@@ -189,7 +189,8 @@ async function createRealtimeSession() {
           interim: { model: "iris.5.glimpse", rate_hz: 4 },
           continuous: true, // words lock in while the person is still signing
           eagerness: "eager",
-          sign_activity_detection: { enabled: true, autotrigger: true }, // hands-free start and stop
+          // The browser notices when someone signs and sends slr.start and slr.stop, so Sign-Speak's own
+          // sign activity detection (billed for every connected minute) stays off.
         },
       },
     }),
